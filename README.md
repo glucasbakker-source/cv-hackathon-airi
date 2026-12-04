@@ -18,3 +18,9 @@ uv run uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
 После запуска сервис доступен локально (и без Wi-Fi) на `http://localhost:8000`, Swagger API — на `http://localhost:8000/docs`.
+
+## Источники обучающих данных
+
+Открытая часть `train` использует фотографии и разметку из разделов `validation` и `test` набора Open Images V7. Авторы датасета просят ссылаться на работу Kuznetsova et al., IJCV 2020. [Open Images V7, описание и публикации](https://storage.googleapis.com/openimages/web/factsfigures_v7.html)
+
+Google LLC выпускает разметку под CC BY 4.0. Open Images указывает CC BY 2.0 для изображений. Лицензии отдельных фото проверяются по метаданным источника. [Лицензии Open Images V7](https://storage.googleapis.com/openimages/web/factsfigures_v7.html#licenses)

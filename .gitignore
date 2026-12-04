@@ -6,8 +6,8 @@ __pycache__/
 data/
 !data/.gitkeep
 runs/
-models/*.pt
-models/*.onnx
+*.pt
+*.onnx
 !models/.gitkeep
 *.mp4
 *.avi
