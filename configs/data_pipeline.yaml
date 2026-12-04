@@ -1,0 +1,49 @@
+# Data preparation & OIV7 prelabeling pipeline configuration
+seed: 42
+
+paths:
+  raw_dir: data/raw_own
+  out_dir: data/own_work
+  review_dir: runs/prelabel_review
+  weights: models/yolov8m-oiv7.pt
+  splits_manifest: configs/splits.csv
+
+classes:
+  0: apple
+  1: banana
+  2: pear
+  3: orange
+
+# Open Images V7 class names mapped to our 4 target class IDs
+oiv7_class_map:
+  Apple: 0
+  Banana: 1
+  Pear: 2
+  Orange: 3
+
+normalize:
+  max_side: 1280
+  jpeg_quality: 92
+
+dedup:
+  dhash_size: 8
+  dhash_threshold: 4
+
+prelabel:
+  imgsz: 640
+  conf: 0.25
+  iou: 0.55
+  easy_conf: 0.65
+  contact_sheet_rows: 5
+  contact_sheet_cols: 5
+  progress_every: 50
+
+quotas:
+  train:
+    min_images: 150
+    min_empty: 30
+    min_boxes_per_class: 40
+  val:
+    min_images: 50
+    min_empty: 10
+    min_boxes_per_class: 15
