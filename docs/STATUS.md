@@ -1,33 +1,25 @@
 # Project Status (Agent Handoff)
 
-## Backend handoff · 2026-12-04
-
-[Backend implementation and QA report (in Russian)](BACKEND_QA_REPORT.md)
-
-The backend is ready for UI integration on `feat/backend-sqlite`. Run
-`uv run uvicorn app.main:app --port 8000` from the repository root.
-`GET /api/health` returned HTTP 200 in mock mode. Placing the trained model at
-`models/best.onnx` and restarting enables CPU inference. The server loads the
-model once and warms it up on two 640 × 640 RGB images.
-
-- **GPU for training.** Windows identified an NVIDIA GeForce RTX 5060 Laptop GPU
-  with driver 621.40. Under Python 3.11.18 and PyTorch `2.14.1+cu130`,
-  `torch.cuda.is_available()` returned `True`. The requested 16 × 16 matrix
-  multiplication returned `tensor(0.0089, device='cuda:0')`. Use the local GPU
-  for the first training run. This check covered a CUDA computation only.
-- **API and storage.** Prediction normalizes EXIF and RGB, includes all four
-  fruit counts and USDA values, and flags mean grayscale brightness below 55.
-  Selected scenes persist in `data/history.db` with JPEGs in `data/uploads/`.
-  History supports reopening, deletion and full or selected CSV/JSON exports.
-  The server mounts the built UI at `/` when `frontend/dist` exists.
-- **QA.** `uv run ruff check .` passed. `uv run pytest -v` passed all 18 tests.
-  Coverage includes EXIF JPEG, RGBA PNG, WebP, upload and threshold boundaries,
-  restart persistence, image cleanup, export contents and static route ordering.
-  A separate CPU smoke test loaded a temporary ONNX fixture through Ultralytics
-  and returned the expected pear box and confidence of 0.875 via `/api/predict`.
-- **Model handoff.** The trained `best.onnx` is pending. CPU latency and validation
-  metrics in `configs/backend.yaml` are placeholders. Fill them after evaluating
-  the trained model on `own_val`. Organizer test metrics remain `null`.
-- **Data work.** Continue collecting at least 200 own photos and preparing the
-  LVIS and Open Images V7 pool on `feat/open-data-audit` under the split rules
-  in `docs/BRIEF.md`.
+- **Active Branch:** `feat/data-pipeline` (synced with `origin/main` after `feat/backend-sqlite` PR #2)
+- **Last Working Milestones:**
+  1. **Backend & QA (`feat/backend-sqlite`, merged to `main` — see [BACKEND_QA_REPORT.md](BACKEND_QA_REPORT.md)):**
+     - NVIDIA GeForce RTX 5060 Laptop GPU verified locally (`PyTorch 2.14.1+cu130`, `torch.cuda.is_available() == True`).
+     - FastAPI + SQLite (`app/main.py`, `app/db.py`, `data/history.db`, `data/uploads/`) ready in mock/ONNX mode (`uv run uvicorn app.main:app --port 8000`); EXIF/RGB normalization, 4 classes, USDA nutrition reference, low-light warning (< 55), full/selected CSV/JSON history export, static `frontend/dist` mount.
+     - `ruff check .` passed; `pytest -v` passed all 18 API tests + CPU ONNX smoke test.
+  2. **Own Data Pipeline (`feat/data-pipeline`):**
+     - Normalized 1093 raw files in `data/raw_own` (1091 `.HEIC`, 1 `.JPG`, 1 skipped `.AAE`) into `data/own_work` (`1280px` max side, EXIF-transposed RGB `.jpg`, `data/own_work/data.yaml` with 4 classes).
+     - Deduplication (MD5 + dHash `<= 4`) kept **1080** photos with **0% train/val leakage**:
+       - `train`: **960** (`train_pos`: 539, `train_empty`: 421)
+       - `val`: **120** (`val_pos`: 77, `val_empty`: 43)
+     - OIV7 prelabeling (`yolov8m-oiv7.pt`) split 616 positives into `easy_single` (53, 3 sheets) and `hard_review` (563, 23 sheets) in `runs/prelabel_review/`.
+     - `ml/audit_dataset.py` verified 0% leakage and exported `configs/splits.csv` (1080 rows); `test_data_pipeline.py` passed 13 tests.
+- **Current Focus:**
+  - Teammate (`feat/train-pipeline`): Open Images V7 open training pool (`data/open_pool`), `ml/train_yolo26.py`, RTX 5060 smoke test, `ml/batch_infer.py`.
+  - User: Hand-label core set (`77 val_pos` + `~180 train_pos`) in MakeSense.ai -> train Baseline v1 -> Active Learning prelabel remaining `train_pos`.
+- **Known Issues:**
+  - Auto-prelabel boxes on `val` are below `>=15/class` for `apple` (8), `pear` (1), `orange` (11) (`banana=53`); will be closed after manual labeling of the 77 `val_pos` images.
+  - Trained `models/best.onnx` pending; `configs/backend.yaml` metrics are placeholders until `own_val` evaluation.
+- **Next Action:**
+  1. Push & merge `feat/data-pipeline` -> `main` (0 conflicts).
+  2. Hand-label `77 val_pos` + `~180 train_pos` -> re-run `ml/audit_dataset.py` -> hand off dataset to RTX 5060 for Baseline v1 training.
+  3. Build React + Tailwind UI (`feat/frontend-ui`) against live FastAPI backend.
