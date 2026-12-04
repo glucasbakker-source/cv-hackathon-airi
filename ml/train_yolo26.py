@@ -1,0 +1,243 @@
+"""Train YOLO26 in two stages and verify its CPU ONNX export."""
+
+import argparse
+import hashlib
+import random
+import shutil
+import tempfile
+from pathlib import Path
+from statistics import mean
+from time import perf_counter
+
+import albumentations as A
+import numpy as np
+import onnx
+import torch
+import yaml
+from PIL import Image, ImageDraw, ImageOps
+from ultralytics import YOLO
+from ultralytics.utils.metrics import box_iou
+
+ROOT = Path(__file__).resolve().parents[1]
+CLASSES = ("apple", "banana", "pear", "orange")
+IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff"}
+SEED = 42
+NMS_IOU = 0.60
+EXPORT_CONF = 0.001
+TRAIN_ARGS = {
+    "seed": SEED, "deterministic": True, "optimizer": "AdamW", "lrf": 0.05,
+    "hsv_h": 0.012, "hsv_s": 0.45, "hsv_v": 0.60, "degrees": 15.0,
+    "mosaic": 0.6, "cutmix": 0.15, "mixup": 0.0, "copy_paste": 0.0,
+    "close_mosaic": 10, "nms": True, "iou": NMS_IOU, "val": True,
+}
+
+
+def augmentations():
+    return [
+        A.RandomBrightnessContrast(brightness_limit=0.20, contrast_limit=0.20, p=0.25),
+        A.RandomShadow(p=0.15),
+        A.CoarseDropout(num_holes_range=(1, 4), hole_height_range=(0.04, 0.15),
+                        hole_width_range=(0.04, 0.15), p=0.25),
+        A.Blur(blur_limit=(3, 5), p=0.10),
+        A.GaussNoise(std_range=(0.02, 0.08), p=0.12),
+    ]
+
+
+def smoke_images(root):
+    rng = random.Random(SEED)
+    colors = ("tomato", "gold", "yellowgreen", "darkorange")
+    for split, count in (("own_train", 8), ("own_val", 3)):
+        for directory in ("images", "labels"):
+            (root / split / directory).mkdir(parents=True, exist_ok=True)
+        for index in range(count):
+            image = Image.new("RGB", (192, 160), tuple(rng.randrange(45, 110) for _ in range(3)))
+            class_id = index % len(CLASSES)
+            x, y = rng.randint(38, 85), rng.randint(25, 75)
+            w, h = (63, 34) if class_id == 1 else (48, 52)
+            label = ""
+            if index != count - 1:
+                ImageDraw.Draw(image).ellipse((x, y, x + w, y + h), fill=colors[class_id])
+                label = f"{class_id} {(x + w / 2) / 192:.8f} {(y + h / 2) / 160:.8f} {w / 192:.8f} {h / 160:.8f}\n"
+            stem = f"{split}_{index:02d}"
+            image.save(root / split / "images" / f"{stem}.png")
+            (root / split / "labels" / f"{stem}.txt").write_text(label, encoding="utf-8")
+
+
+def image_files(root):
+    return sorted(path for path in (root / "images").rglob("*")
+                  if path.is_file() and path.suffix.lower() in IMAGE_EXTENSIONS)
+
+
+def stage_data(config, run):
+    """Stage the three declared splits and reuse only their image/label pairs."""
+    roots = {key: (ROOT / config[key]).resolve() for key in ("own_val", "own_train", "open_pool")}
+    for name, root in roots.items():
+        if any(root.is_relative_to(other) for key, other in roots.items() if key != name):
+            raise ValueError(f"Dataset directories must be disjoint: {root}")
+    validation_hashes = set()
+    for name, root in roots.items():
+        sources = image_files(root)
+        if not sources:
+            raise ValueError(f"No images for {name} in {root / 'images'}")
+        destination = run / "dataset" / name
+        for image in sources:
+            relative = image.relative_to(root / "images")
+            label = root / "labels" / relative.with_suffix(".txt")
+            if not image.resolve().is_relative_to(root) or not label.resolve().is_relative_to(root):
+                raise ValueError(f"Image/label pair points outside {name}: {image}")
+            if not label.is_file():
+                raise ValueError(f"Missing label (use an empty file for background): {label}")
+            digest = hashlib.sha256(image.read_bytes()).digest()
+            if name == "own_val":
+                validation_hashes.add(digest)
+            elif digest in validation_hashes:
+                raise ValueError(f"Training image is a duplicate of own_val: {image}")
+            for source, target in ((image, destination / "images" / relative),
+                                   (label, destination / "labels" / relative.with_suffix(".txt"))):
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, target)
+
+
+def dataset_yaml(run, name, train, val):
+    path = run / f"{name}.yaml"
+    path.write_text(yaml.safe_dump({"train": [p.as_posix() for p in train],
+                                    "val": val.as_posix(), "names": list(CLASSES)}), encoding="utf-8")
+    return path
+
+
+def train_stage(weights, run, name, data, epochs, lr0, device, imgsz, batch, workers):
+    model = YOLO(weights, task="detect")
+    metrics = model.train(
+        **TRAIN_ARGS, data=str(data), epochs=epochs, lr0=lr0, device=device,
+        imgsz=imgsz, batch=batch, workers=workers, augmentations=augmentations(),
+        project=str(run), name=name, plots=False,
+    )
+    best = Path(model.trainer.best)
+    if not best.is_file():
+        raise RuntimeError(f"No best checkpoint from {name}: {best}")
+    return best, metrics.results_dict["fitness"]
+
+
+def check_boxes(pt, exported):
+    if len(pt) != len(exported):
+        raise RuntimeError(f"Parity failed: {len(pt)} PyTorch vs {len(exported)} ONNX detections")
+    unmatched = list(range(len(exported)))
+    ious = box_iou(pt.xyxy, exported.xyxy)
+    for index in range(len(pt)):
+        compatible = [other for other in unmatched if pt.cls[index] == exported.cls[other]]
+        best = max(compatible, key=lambda other: float(ious[index, other]), default=None)
+        if best is None or ious[index, best] < 0.98 or abs(pt.conf[index] - exported.conf[best]) > 0.005:
+            raise RuntimeError(f"Parity failed: unmatched PyTorch detection {index}")
+        unmatched.remove(best)
+
+
+def check_export(checkpoint, exported, paths, imgsz):
+    pt, runtime = (YOLO(path, task="detect") for path in (checkpoint, exported))
+    options = {"imgsz": imgsz, "nms": True, "iou": NMS_IOU, "device": "cpu", "rect": False, "verbose": False}
+    images = []
+    for path in paths:
+        with Image.open(path) as source:
+            images.append(ImageOps.exif_transpose(source).convert("RGB"))
+
+    # Select a populated comparison threshold from the three validation predictions.
+    floor_results = [pt.predict(image, conf=EXPORT_CONF, **options)[0] for image in images]
+    peak = max((float(result.boxes.conf.max()) for result in floor_results if len(result.boxes)), default=0.0)
+    if not peak:
+        raise RuntimeError("Parity could not be checked: no detections on the three frames at the export threshold")
+    conf = max(EXPORT_CONF, min(0.25, 0.95 * peak))
+    for _ in range(2):
+        runtime.predict(images[0], conf=conf, **options)
+
+    timings, detections = [], 0
+    for image in images:
+        reference = pt.predict(image, conf=conf, **options)[0]
+        start = perf_counter()
+        actual = runtime.predict(image, conf=conf, **options)[0]
+        timings.append((perf_counter() - start) * 1000)
+        check_boxes(reference.boxes, actual.boxes)
+        detections += len(actual.boxes)
+    print(f"PT/ONNX parity: {len(images)} frames, {detections} matched detections at conf={conf:.6f}")
+    print(f"ONNX CPU: mean {mean(timings):.1f} ms/image after 2 warmups (preprocessing through postprocessing)")
+
+
+def starter_weights(value, config):
+    requested = Path(value)
+    if requested.is_file():
+        return requested.resolve()
+    if requested.name != value:
+        raise FileNotFoundError(requested)
+    for path in (Path(config["weights_cache"]) / value, ROOT / value, ROOT / "models" / value):
+        if path.is_file():
+            return path
+    return ROOT / "models" / value  # Ultralytics downloads official assets on first use.
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config", type=Path, default=ROOT / "configs" / "train.yaml")
+    parser.add_argument("--weights", default="yolo26s.pt")
+    parser.add_argument("--device", type=int, default=0, help="CUDA device index")
+    parser.add_argument("--smoke-test", action="store_true", help="Train for one synthetic epoch, export inside runs/")
+    args = parser.parse_args()
+    if not torch.cuda.is_available() or not 0 <= args.device < torch.cuda.device_count():
+        parser.error("the requested CUDA device is unavailable")
+    print(f"Training on {torch.cuda.get_device_name(args.device)} (PyTorch {torch.__version__}, CUDA {torch.version.cuda})")
+    np.random.seed(SEED)
+    config = yaml.safe_load(args.config.read_text(encoding="utf-8"))
+    base = ROOT / "runs" / "train-pipeline"
+    base.mkdir(parents=True, exist_ok=True)
+    run = Path(tempfile.mkdtemp(prefix="smoke-" if args.smoke_test else "train-", dir=base))
+    data = run / "dataset"
+    own_train, own_val = data / "own_train", data / "own_val"
+    weights = starter_weights(args.weights, config)
+
+    if args.smoke_test:
+        smoke_images(data)
+        imgsz = 160
+        dataset = dataset_yaml(run, "smoke", [own_train / "images"], own_val / "images")
+        checkpoint, _ = train_stage(weights, run, "smoke", dataset, 1, 0.001, args.device, imgsz, 4, 0)
+    else:
+        stage_data(config, run)
+        imgsz = config["imgsz"]
+        common = (args.device, imgsz, config["batch"], config["workers"])
+        repeats = config["own_train_repeats"]
+        if repeats < 1:
+            raise ValueError("own_train_repeats must be positive")
+        first_train = [own_train / "images"] * repeats + [data / "open_pool" / "images"]
+        first = dataset_yaml(run, "stage1", first_train, own_val / "images")
+        second = dataset_yaml(run, "stage2", [own_train / "images"], own_val / "images")
+        first_best, first_fitness = train_stage(weights, run, "stage1", first, config["stage1_epochs"], 0.001, *common)
+        second_best, second_fitness = train_stage(first_best, run, "stage2", second, config["stage2_epochs"], 0.0003, *common)
+        checkpoint = second_best if second_fitness >= first_fitness else first_best
+        print(f"own_val fitness: stage1={first_fitness:.5f}, stage2={second_fitness:.5f}; selected {checkpoint}")
+
+    frames = random.Random(SEED).sample(image_files(own_val), 3)
+    exported = Path(YOLO(checkpoint, task="detect").export(
+        format="onnx", imgsz=imgsz, device="cpu", simplify=True, nms=True, iou=NMS_IOU, conf=EXPORT_CONF,
+    ))
+    graph = onnx.load(exported)
+    onnx.checker.check_model(graph)
+    if not any(node.op_type == "NonMaxSuppression" for node in graph.graph.node):
+        raise RuntimeError("Expected an embedded ONNX NonMaxSuppression node")
+    # Ultralytics 8.4.224 omits these fixed graph parameters from its export metadata.
+    for key, value in (("nms_iou", NMS_IOU), ("nms_conf_floor", EXPORT_CONF)):
+        item = graph.metadata_props.add()
+        item.key, item.value = key, str(value)
+    onnx.save(graph, exported)
+    check_export(checkpoint, exported, frames, imgsz)
+    if not args.smoke_test:
+        model_dir = ROOT / "models"
+        model_dir.mkdir(exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=model_dir, delete=False) as handle:
+            pending = Path(handle.name)
+        try:
+            shutil.copyfile(exported, pending)
+            exported = pending.replace(model_dir / "best.onnx")
+        finally:
+            pending.unlink(missing_ok=True)
+    print(f"Selected checkpoint: {checkpoint}")
+    print(f"Verified ONNX: {exported}")
+
+
+if __name__ == "__main__":
+    main()

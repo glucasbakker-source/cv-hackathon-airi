@@ -1,0 +1,11 @@
+# Relative paths are resolved from the repository root.
+own_train: data/own_train
+own_val: data/own_val
+open_pool: data/open_pool
+weights_cache: C:/Hackathon/weights_cache
+stage1_epochs: 40
+stage2_epochs: 25
+own_train_repeats: 2
+imgsz: 640
+batch: 8
+workers: 0
