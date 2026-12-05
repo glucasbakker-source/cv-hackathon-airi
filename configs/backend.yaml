@@ -2,23 +2,24 @@ model: models/best.onnx
 database: data/history.db
 uploads: data/uploads
 frontend_dist: frontend/dist
-default_conf: 0.35
-iou_threshold: 0.50
+default_conf: 0.34
+iou_threshold: 0.60
 
 model_info:
-  architecture: YOLO26s (ONNX, NMS one-to-many)
-  avg_cpu_latency_ms: 0.0
+  architecture: YOLO26m (Exp 3, ONNX 800×800, class-agnostic NMS)
+  avg_cpu_latency_ms: 204.04
   metrics_own_val:
-    sample_count: 0
-    mAP50: 0.0
-    mAP50_95: 0.0
-    macro_f1: 0.0
-    count_mae: 0.0
+    sample_count: 120
+    mAP50: 0.841688
+    mAP50_95: 0.558200
+    macro_f1: 0.846697
+    count_mae: 0.500000
     per_class:
-      apple:  &unmeasured {precision: 0.0, recall: 0.0, f1: 0.0}
-      banana: *unmeasured
-      pear:   *unmeasured
-      orange: *unmeasured
+      apple: {precision: 0.870968, recall: 0.701299, f1: 0.776978}
+      banana: {precision: 0.901316, recall: 0.765363, f1: 0.827795}
+      pear: {precision: 0.933333, recall: 0.875000, f1: 0.903226}
+      orange: {precision: 0.935484, recall: 0.828571, f1: 0.878788}
   metrics_organizer_test: null
   limitations:
-    - CPU latency and own_val metrics have not been measured. Zero values are placeholders.
+    - Dense supermarket displays with 100+ small, overlapping fruits may be undercounted.
+    - Borderline citrus varieties can be confused with oranges. Dim light can reduce confidence and recall.

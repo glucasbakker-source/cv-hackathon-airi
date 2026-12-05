@@ -3,17 +3,23 @@ import io
 import json
 import sys
 from datetime import datetime, timedelta
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
+import yaml
 from fastapi.testclient import TestClient
+from onnx import TensorProto, helper, save_model
 from PIL import Image
 
 from app.main import create_app
+from ml.onnx_input import DEFAULT_IMGSZ
 
 CLASSES = ["apple", "banana", "pear", "orange"]
 LOW_LIGHT = "Low lighting detected — detection confidence may be reduced"
+CONFIG_PATH = Path(__file__).resolve().parents[1] / "configs" / "backend.yaml"
+CONFIG = yaml.safe_load(CONFIG_PATH.read_text(encoding="utf-8"))
 
 
 def photo(fmt="JPEG", *, mode="RGB", color="white", orientation=None):
@@ -55,18 +61,18 @@ def test_mock_health_and_model_info(client):
     assert client.get("/api/health").json() == {
         "status": "ok",
         "mode": "mock",
-        "model_name": "best.onnx",
+        "model_name": Path(CONFIG["model"]).name,
         "device": "cpu",
-        "default_conf": 0.35,
-        "iou_threshold": 0.50,
+        "default_conf": CONFIG["default_conf"],
+        "iou_threshold": CONFIG["iou_threshold"],
         "classes": CLASSES,
     }
     info = client.get("/api/model-info").json()
     assert info["classes"] == CLASSES
-    assert info["conf_threshold"] == 0.35
-    assert info["iou_threshold"] == 0.50
-    assert info["metrics_organizer_test"] is None
-    assert set(info["metrics_own_val"]["per_class"]) == set(CLASSES)
+    assert info["conf_threshold"] == CONFIG["default_conf"]
+    assert info["iou_threshold"] == CONFIG["iou_threshold"]
+    for field, expected in CONFIG["model_info"].items():
+        assert info[field] == expected
     assert client.get("/").status_code == 404
 
 
@@ -84,7 +90,7 @@ def test_predict(client, upload, size, warnings):
     result = response.json()
     assert (result["image_width"], result["image_height"]) == size
     assert result["warnings"] == warnings
-    assert result["conf_used"] == 0.35
+    assert result["conf_used"] == CONFIG["default_conf"]
     assert result["latency_ms"] >= 0
     assert list(result["counts"]) == CLASSES
     assert (
@@ -251,10 +257,20 @@ def test_invalid_history_writes(client, tmp_path):
     assert not list((tmp_path / "data/uploads").iterdir())
 
 
-def test_onnx_loaded_once_warmed_twice_and_receives_rgb(tmp_path, monkeypatch):
-    model_path = tmp_path / "models/best.onnx"
-    model_path.parent.mkdir()
-    model_path.touch()
+@pytest.mark.parametrize("size_source", ["metadata", "graph", "fallback"])
+def test_onnx_loaded_once_warmed_twice_and_receives_rgb(tmp_path, monkeypatch, size_source):
+    model_path = tmp_path / CONFIG["model"]
+    model_path.parent.mkdir(parents=True)
+    imgsz = DEFAULT_IMGSZ if size_source == "fallback" else 800
+    shape = [1, 3, 800, 800] if size_source == "graph" else [1, 3, "height", "width"]
+    model = helper.make_model(helper.make_graph(
+        [helper.make_node("Identity", ["images"], ["output"])], "test-input",
+        [helper.make_tensor_value_info("images", TensorProto.FLOAT, shape)],
+        [helper.make_tensor_value_info("output", TensorProto.FLOAT, shape)],
+    ))
+    if size_source == "metadata":
+        helper.set_model_props(model, {"imgsz": "[800, 800]"})
+    save_model(model, model_path)
     loads, calls = [], []
     boxes = SimpleNamespace(
         cls=np.array([2]), conf=np.array([0.91]), xyxy=np.array([[1, 2, 8, 9]])
@@ -285,16 +301,17 @@ def test_onnx_loaded_once_warmed_twice_and_receives_rgb(tmp_path, monkeypatch):
             ]
     assert loads == [(str(model_path), "detect")]
     assert [size for _, size, _ in calls] == [
-        (640, 640),
-        (640, 640),
+        (imgsz, imgsz),
+        (imgsz, imgsz),
         (12, 24),
         (24, 12),
     ]
     assert all(mode == "RGB" for mode, _, _ in calls)
     assert all(
-        kwargs["device"] == "cpu" and kwargs["iou"] == 0.5 for _, _, kwargs in calls
+        kwargs["device"] == "cpu" and kwargs["iou"] == CONFIG["iou_threshold"] and kwargs["imgsz"] == imgsz
+        for _, _, kwargs in calls
     )
-    assert [kwargs["conf"] for _, _, kwargs in calls] == [0.35, 0.35, 0.75, 0.75]
+    assert [kwargs["conf"] for _, _, kwargs in calls] == [CONFIG["default_conf"]] * 2 + [0.75, 0.75]
 
 
 def test_built_frontend_served_after_api(tmp_path):
