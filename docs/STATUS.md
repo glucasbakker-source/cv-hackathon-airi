@@ -29,7 +29,7 @@
 - **Configs, Architecture Brief, Screenshots & Docs Synced:**
   - Added `docs/PRESENTATION_BRIEF.md` (9-slide developer-focused pitch blueprint, 3 code-verified Mermaid diagrams for architecture / ML anti-leakage pipeline / data structures, and 15 jury Q&A answers) and added a compact architecture Mermaid diagram to `README.md` Section 3.
   - `configs/backend.yaml`, `docs/EXPERIMENTS.md`, `README.md`, and 3 live UI screenshots + Error Analysis + `external_ood_36.jpg` in `docs/assets/` updated for Exp 7 Cand C Soup 70/30 @ 960 (`conf=0.13`).
-  - All 3 release fields in `README.md` filled (`v1.0.0`, GitHub Release URL for `models/best.onnx`, Yandex.Disk URL for `fruitcontrol_own_dataset_final.zip`; `0` `TBD` remaining).
+  - All 3 release fields in `README.md` filled (`v1.0.0`, Yandex.Disk + GitHub Release URLs for `models/best.onnx`, Yandex.Disk URL for `fruitcontrol_own_dataset_final.zip`; `0` `TBD` remaining).
 - **Next Steps:**
   1. Commit `feat/readme-and-assets`, push, open PR and merge into `main`.
   2. Create GitHub Release `v1.0.0` attaching `models/best.onnx`, switch repo to **Public**, verify incognito, submit URL before `21:00 5 Dec`.
