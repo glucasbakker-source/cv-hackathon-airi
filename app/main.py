@@ -33,6 +33,7 @@ from pydantic import (
 )
 
 from app.db import History, summary
+from ml.onnx_input import onnx_imgsz
 
 ROOT = Path(__file__).resolve().parents[1]
 Fruit = Literal["apple", "banana", "pear", "orange"]
@@ -148,9 +149,11 @@ def mock_detections(image: Image.Image, conf: float) -> list[dict]:
     ]
 
 
-def detect(model, image: Image.Image, conf: float, iou: float) -> list[dict]:
+def detect(
+    model, image: Image.Image, conf: float, iou: float, imgsz: int | tuple[int, int]
+) -> list[dict]:
     result = model.predict(
-        image, imgsz=640, conf=conf, iou=iou, device="cpu", verbose=False
+        image, imgsz=imgsz, conf=conf, iou=iou, device="cpu", nms=True, rect=False, verbose=False
     )[0]
     boxes = result.boxes
     return [
@@ -199,7 +202,7 @@ def predict(
         else:
             with state.model_lock:
                 detections = detect(
-                    state.model, image, threshold, state.config["iou_threshold"]
+                    state.model, image, threshold, state.config["iou_threshold"], state.imgsz
                 )
         warnings = (
             [LOW_LIGHT] if ImageStat.Stat(image.convert("L")).mean[0] < 55 else []
@@ -346,13 +349,16 @@ def create_app(
 
             state.model = YOLO(str(model_path), task="detect")
             state.model_lock = Lock()
-            with Image.new("RGB", (640, 640)) as warmup:
+            state.imgsz = onnx_imgsz(model_path)
+            height, width = (state.imgsz, state.imgsz) if isinstance(state.imgsz, int) else state.imgsz
+            with Image.new("RGB", (width, height)) as warmup:
                 for _ in range(2):
                     detect(
                         state.model,
                         warmup,
                         config["default_conf"],
                         config["iou_threshold"],
+                        state.imgsz,
                     )
         try:
             yield

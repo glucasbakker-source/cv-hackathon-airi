@@ -2,6 +2,7 @@
 
 import argparse
 import csv
+import hashlib
 import random
 import re
 import shutil
@@ -15,7 +16,8 @@ from urllib.request import urlopen
 
 from PIL import Image
 
-POOL = Path(__file__).resolve().parents[1] / "data" / "open_pool"
+DATA = Path(__file__).resolve().parents[1] / "data"
+POOL = DATA / "open_pool"
 SPLITS = ("validation", "test")
 BOXES_URL = "https://storage.googleapis.com/openimages/v5/{split}-annotations-bbox.csv"
 JPEG_URL = "https://s3.amazonaws.com/open-images-dataset/{split}/{image_id}.jpg"
@@ -66,27 +68,21 @@ def download(url, destination, validate=None):
 
 
 def load_candidates(split, path):
-    counts = Counter()
     relevant = defaultdict(list)
     with path.open(newline="", encoding="utf-8-sig") as handle:
         for row in csv.DictReader(handle):
             image_id = row["ImageID"]
-            counts[image_id] += 1
             mid = row["LabelName"]
             if mid in TARGETS or mid == FRUIT or mid in DISTRACTORS:
                 relevant[image_id].append(row)
 
     for image_id, rows in relevant.items():
-        if counts[image_id] > 12:
-            continue
         if re.fullmatch(r"[a-f0-9]{16}", image_id) is None:
             raise ValueError(f"Invalid Open Images ID: {image_id}")
         targets = [row for row in rows if row["LabelName"] in TARGETS]
         fruit = [row for row in rows if row["LabelName"] == FRUIT]
         fruit_rows = targets + fruit
-        if any(row["IsGroupOf"] == "1" for row in fruit_rows):
-            continue
-        if any(row["IsInside"] == "1" for row in targets):
+        if len(targets) > 15 or any(row["IsGroupOf"] == "1" for row in fruit_rows):
             continue
         if fruit_rows and all(row["IsDepiction"] == "1" for row in fruit_rows):
             yield Sample(split, image_id, negative="depiction")
@@ -125,7 +121,7 @@ def select_samples(candidates, completed, rejected):
         remaining.subtract(sample.classes)
     for class_id in (2, 0, 1, 3):
         for sample in candidates:
-            if remaining[class_id] == 0:
+            if remaining[class_id] <= 0:
                 break
             if class_id not in sample.classes or sample.image_id in selected:
                 continue
@@ -148,13 +144,29 @@ def verify_jpeg(path):
         image.load()
 
 
-def save_sample(sample):
-    image = POOL / "images" / f"{sample.split}_{sample.image_id}.jpg"
+def md5(path):
+    with path.open("rb") as handle:
+        return hashlib.file_digest(handle, "md5").hexdigest()
+
+
+def sample_path(sample):
+    return POOL / "images" / f"{sample.split}_{sample.image_id}.jpg"
+
+
+def save_sample(sample, protected_hashes):
+    image = sample_path(sample)
     label = POOL / "labels" / f"{image.stem}.txt"
     if not image.is_file():
-        download(JPEG_URL.format(split=sample.split, image_id=sample.image_id), image, verify_jpeg)
+        def validate(path):
+            verify_jpeg(path)
+            if md5(path) in protected_hashes:
+                raise UnsupportedImage("MD5 duplicates own_val")
+
+        download(JPEG_URL.format(split=sample.split, image_id=sample.image_id), image, validate)
     else:
         verify_jpeg(image)
+        if md5(image) in protected_hashes:
+            raise UnsupportedImage("MD5 duplicates own_val")
     content = "".join(f"{cls} {x:.8f} {y:.8f} {w:.8f} {h:.8f}\n" for cls, x, y, w, h in sample.boxes)
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=label.parent, delete=False) as handle:
         temporary = Path(handle.name)
@@ -185,7 +197,15 @@ def main():
             download(BOXES_URL.format(split=split), path)
         candidates.extend(load_candidates(split, path))
     available = Counter(cls for sample in candidates for cls in sample.classes)
-    completed, rejected = set(), set()
+    protected = {md5(path) for path in (DATA / "own_val" / "images").rglob("*") if path.is_file()}
+    if not protected:
+        raise ValueError("own_val is required for Open Images MD5 verification")
+    existing = {path for path in (POOL / "images").glob("*.jpg")}
+    completed = {sample for sample in candidates if sample_path(sample) in existing
+                 and (POOL / "labels" / sample_path(sample).with_suffix(".txt").name).is_file()}
+    if any(md5(path) in protected for path in existing):
+        raise ValueError("The existing Open Images pool contains an own_val duplicate")
+    rejected = set()
     errors = 0
     with ThreadPoolExecutor(max_workers=args.workers) as executor:
         for _ in range(2):
@@ -193,7 +213,7 @@ def main():
             if not selected:
                 break
             print(f"Checking or downloading {len(selected)} selected JPEGs...", flush=True)
-            jobs = [executor.submit(save_sample, sample) for sample in selected]
+            jobs = [executor.submit(save_sample, sample, protected) for sample in selected]
             for sample, job in zip(selected, jobs, strict=True):
                 try:
                     job.result()

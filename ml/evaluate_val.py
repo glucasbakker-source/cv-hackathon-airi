@@ -11,6 +11,7 @@ from time import perf_counter
 import numpy as np
 import torch
 from audit_dataset import parse_yolo_label
+from onnx_input import onnx_imgsz
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 from ultralytics import YOLO
 from ultralytics.models.yolo.detect import DetectionValidator
@@ -20,10 +21,10 @@ ROOT = Path(__file__).resolve().parents[1]
 OWN_VAL = ROOT / "data" / "own_val"
 CLASSES = ("apple", "banana", "pear", "orange")
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff"}
-IMGSZ = 640
 MATCH_IOU = 0.50
 AP_CONF = 0.001
-PREDICT_ARGS = {"imgsz": IMGSZ, "iou": 0.60, "rect": False, "device": "cpu", "verbose": False}
+F1_PLATEAU = 0.005
+PREDICT_ARGS = {"iou": 0.60, "nms": True, "rect": False, "device": "cpu", "verbose": False}
 
 
 @dataclass
@@ -51,7 +52,7 @@ def targets(path, width, height):
     ], dtype=torch.float32).reshape(-1, 5)
 
 
-def collect_frames(model, root, report_dir):
+def collect_frames(model, root, report_dir, imgsz):
     validator = DetectionValidator(save_dir=report_dir, args={"task": "detect", "plots": False})
     expected_names = dict(enumerate(CLASSES))
     validator.metrics.names = expected_names
@@ -63,7 +64,7 @@ def collect_frames(model, root, report_dir):
         image = load_rgb(path)
         label = root / "labels" / path.relative_to(root / "images").with_suffix(".txt")
         truth = targets(label, *image.size)
-        result = model.predict(image, conf=AP_CONF, **PREDICT_ARGS)[0]
+        result = model.predict(image, imgsz=imgsz, conf=AP_CONF, **PREDICT_ARGS)[0]
         if result.names != expected_names:
             raise ValueError(f"Expected {expected_names}, got {result.names}")
         predictions = result.boxes.data.cpu()
@@ -78,6 +79,9 @@ def collect_frames(model, root, report_dir):
         })
         frames.append(Frame(path, truth, predictions, iou.numpy()))
     validator.metrics.process()
+    empty = sum(not len(frame.truth) for frame in frames)
+    if empty != 43:
+        raise ValueError(f"Expected 43 empty own_val images, found {empty}")
     return frames, float(validator.metrics.box.map50), float(validator.metrics.box.map)
 
 
@@ -105,6 +109,8 @@ def counts(classes):
 
 def threshold_metrics(frames, conf):
     tp, fp, fn, count_error = (np.zeros(len(CLASSES), dtype=int) for _ in range(4))
+    empty_fp = np.zeros(len(CLASSES), dtype=int)
+    empty_images_with_fp = 0
     total_error = 0
     for frame in frames:
         kept, correct, extra, missing = matches(frame, conf)
@@ -115,6 +121,9 @@ def threshold_metrics(frames, conf):
         fn += counts(truth[missing])
         count_error += np.abs(counts(pred[kept]) - counts(truth))
         total_error += abs(len(kept) - len(truth))
+        if not len(truth):
+            empty_fp += counts(pred[kept])
+            empty_images_with_fp += bool(len(kept))
 
     per_class = {}
     for index, name in enumerate(CLASSES):
@@ -124,13 +133,34 @@ def threshold_metrics(frames, conf):
             "recall": t / (t + n) if t + n else 0.0,
             "f1": 2 * t / (2 * t + p + n) if t + p + n else 0.0,
             "tp": t, "fp": p, "fn": n, "count_mae": float(count_error[index] / len(frames)),
+            "empty_fp": int(empty_fp[index]),
         }
     return {
         "conf": conf, "per_class": per_class,
         "macro_f1": mean(item["f1"] for item in per_class.values()),
         "per_class_mae": float(count_error.sum() / (len(frames) * len(CLASSES))),
         "total_count_mae": total_error / len(frames),
+        "empty_fp": int(empty_fp.sum()), "empty_images_with_fp": empty_images_with_fp,
     }
+
+
+def select_thresholds(sweep):
+    peak_index = max(range(len(sweep)), key=lambda i: (sweep[i]["macro_f1"], sweep[i]["conf"]))
+    peak = sweep[peak_index]["macro_f1"]
+    minimum = peak - F1_PLATEAU
+    left = next((i + 1 for i in range(peak_index - 1, -1, -1) if sweep[i]["macro_f1"] < minimum), 0)
+    right = next((i for i in range(peak_index + 1, len(sweep)) if sweep[i]["macro_f1"] < minimum), len(sweep))
+    plateau = sweep[left:right]
+    best = min(plateau, key=lambda row: (row["total_count_mae"], row["empty_fp"], -row["conf"]))
+    per_class = {}
+    for name in CLASSES:
+        def rank(row, name=name):
+            metrics = row["per_class"][name]
+            return -metrics["f1"], metrics["count_mae"], metrics["empty_fp"], -row["conf"]
+
+        row = min(sweep, key=rank)
+        per_class[name] = {"conf": row["conf"], **row["per_class"][name]}
+    return best, per_class, peak, [plateau[0]["conf"], plateau[-1]["conf"]]
 
 
 def error_reason(overlaps, classes, class_id, collision, fallback):
@@ -215,18 +245,18 @@ def save_errors(frames, conf, directory):
     return outputs
 
 
-def measure_cpu(model, frames, conf):
+def measure_cpu(model, frames, conf, imgsz):
     paths = frames[::4]  # evenly spaced subset of the sorted 120-image split
     first = load_rgb(paths[0].path)
-    for _ in range(5):
-        model.predict(first, conf=conf, **PREDICT_ARGS)
+    for _ in range(2):
+        model.predict(first, imgsz=imgsz, conf=conf, **PREDICT_ARGS)
     timings = []
     for frame in paths:
         image = load_rgb(frame.path)
         start = perf_counter()
-        model.predict(image, conf=conf, **PREDICT_ARGS)
+        model.predict(image, imgsz=imgsz, conf=conf, **PREDICT_ARGS)
         timings.append(1000 * (perf_counter() - start))
-    return {"mean_ms": mean(timings), "images": len(timings), "warmups": 5, "includes_decode": False}
+    return {"mean_ms": mean(timings), "images": len(timings), "warmups": 2, "includes_decode": False}
 
 
 def main():
@@ -240,23 +270,27 @@ def main():
     if any(path.resolve().is_relative_to(OWN_VAL.resolve()) for path in (args.out_json, args.error_dir)):
         parser.error("report and visualizations must be outside own_val")
 
-    model = YOLO(args.model, task="detect")
-    frames, map50, map50_95 = collect_frames(model, OWN_VAL, args.out_json.parent)
-    sweep = [threshold_metrics(frames, i / 100) for i in range(10, 86, 5)]
-    best = min(sweep, key=lambda row: (-row["macro_f1"], row["per_class_mae"], row["total_count_mae"], row["conf"]))
+    imgsz = onnx_imgsz(args.model)
+    frames, map50, map50_95 = collect_frames(YOLO(args.model, task="detect"), OWN_VAL, args.out_json.parent, imgsz)
+    sweep = [threshold_metrics(frames, i / 100) for i in range(20, 66)]
+    best, per_class, peak, plateau = select_thresholds(sweep)
     with args.model.open("rb") as weights:
         digest = hashlib.file_digest(weights, "sha256").hexdigest()
     report = {
         "model": str(args.model), "model_sha256": digest, "dataset": str(OWN_VAL.relative_to(ROOT)),
-        "images": len(frames), "imgsz": IMGSZ, "match_iou": MATCH_IOU, "nms_iou": PREDICT_ARGS["iou"],
+        "images": len(frames), "empty_images": 43, "imgsz": imgsz,
+        "match_iou": MATCH_IOU, "nms_iou": PREDICT_ARGS["iou"],
         "ap_conf_floor": AP_CONF, "map50": map50, "map50_95": map50_95,
-        "selection_order": ["max macro_f1", "min per_class_mae", "min total_count_mae", "min conf"],
-        "best": best, "sweep": sweep, "cpu_latency": measure_cpu(model, frames, best["conf"]),
+        "selection_order": ["contiguous plateau within 0.005 of peak macro_f1", "min total_count_mae",
+                            "min empty_fp", "max conf"],
+        "peak_macro_f1": peak, "plateau_conf_range": plateau, "best": best,
+        "per_class_optimal": per_class, "sweep": sweep,
+        "cpu_latency": measure_cpu(YOLO(args.model, task="detect"), frames, best["conf"], imgsz),
         "error_examples": save_errors(frames, best["conf"], args.error_dir),
     }
     args.out_json.parent.mkdir(parents=True, exist_ok=True)
     args.out_json.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(json.dumps({key: report[key] for key in ("map50", "map50_95", "best", "cpu_latency")}, indent=2))
+    print(json.dumps({key: report[key] for key in ("map50", "map50_95", "best", "per_class_optimal", "cpu_latency")}, indent=2))
 
 
 if __name__ == "__main__":
