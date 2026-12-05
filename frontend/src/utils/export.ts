@@ -123,6 +123,21 @@ function drawRoundedRect(
   ctx.closePath();
 }
 
+let labelMeasureCtx: CanvasRenderingContext2D | null = null;
+
+export function measureLabelWidth(text: string, fontSize: number): number {
+  if (typeof document !== "undefined") {
+    if (!labelMeasureCtx) {
+      labelMeasureCtx = document.createElement("canvas").getContext("2d");
+    }
+    if (labelMeasureCtx) {
+      labelMeasureCtx.font = `600 ${fontSize}px ui-sans-serif, system-ui, -apple-system, sans-serif`;
+      return labelMeasureCtx.measureText(text).width;
+    }
+  }
+  return text.length * fontSize * 0.6;
+}
+
 export async function downloadAnnotatedPng(
   imageSrc: string,
   detections: Detection[],
@@ -145,12 +160,12 @@ export async function downloadAnnotatedPng(
   ctx.drawImage(img, 0, 0, width, height);
 
   const baseScale = Math.max(1, Math.min(width, height) / 640);
-  const lineWidth = Math.max(2, 2.5 * baseScale);
-  const fontSize = Math.round(14 * baseScale);
-  const labelHeight = Math.round(22 * baseScale);
+  const lineWidth = Math.max(2, 2.25 * baseScale);
+  const fontSize = Math.round(13 * baseScale);
+  const labelHeight = Math.round(21 * baseScale);
   const padX = Math.round(6 * baseScale);
 
-  ctx.font = `700 ${fontSize}px ui-sans-serif, system-ui, -apple-system, sans-serif`;
+  ctx.font = `600 ${fontSize}px ui-sans-serif, system-ui, -apple-system, sans-serif`;
   ctx.textBaseline = "middle";
 
   for (const det of detections) {
@@ -163,22 +178,24 @@ export async function downloadAnnotatedPng(
     const boxH = Math.max(1, y2 - y1);
 
     const meta = FRUIT_META[det.class_name] ?? FRUIT_META.apple;
-    const labelText = `${det.class_name} ${(det.confidence * 100).toFixed(1)}%`;
+    const labelText = `${meta.labelRu} ${(det.confidence * 100).toFixed(0)}%`;
     const textWidth = ctx.measureText(labelText).width;
-    const pillW = Math.max(60 * baseScale, textWidth + padX * 2);
-    const pillX = Math.min(x1, Math.max(0, width - pillW));
-    const pillY =
-      y1 >= labelHeight + 2 * baseScale
-        ? y1 - labelHeight - 2 * baseScale
-        : Math.min(height - labelHeight, y1 + 2 * baseScale);
+    const pillW = Math.max(48 * baseScale, textWidth + padX * 2);
+    const touchesTop = y1 < labelHeight + 3 * baseScale;
+    const pillX = touchesTop
+      ? Math.max(0, Math.min(x1 + 3 * baseScale, width - pillW))
+      : Math.max(0, Math.min(x1, width - pillW));
+    const pillY = touchesTop
+      ? Math.min(height - labelHeight, y1 + 3 * baseScale)
+      : y1 - labelHeight - 2 * baseScale;
 
     ctx.lineWidth = lineWidth;
     ctx.strokeStyle = meta.stroke;
-    drawRoundedRect(ctx, x1, y1, boxW, boxH, 4 * baseScale);
+    drawRoundedRect(ctx, x1, y1, boxW, boxH, 3 * baseScale);
     ctx.stroke();
 
-    ctx.fillStyle = meta.stroke;
-    drawRoundedRect(ctx, pillX, pillY, pillW, labelHeight, 4 * baseScale);
+    ctx.fillStyle = meta.labelBg;
+    drawRoundedRect(ctx, pillX, pillY, pillW, labelHeight, 3 * baseScale);
     ctx.fill();
 
     ctx.fillStyle = meta.text;

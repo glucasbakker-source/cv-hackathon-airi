@@ -3,9 +3,19 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      try {
+        var t = localStorage.getItem("airi_cv_theme");
+        var isDark = t === "dark";
+        document.documentElement.classList.toggle("dark", isDark);
+        var m = document.querySelector('meta[name="color-scheme"]');
+        if (m) m.content = isDark ? "dark" : "light";
+      } catch (e) {}
+    </script>
     <title>FruitControl CV — Контроль выкладки фруктов и КБЖУ</title>
   </head>
-  <body class="bg-slate-950 text-slate-100 antialiased">
+  <body class="bg-[#F7F7F5] text-stone-900 antialiased selection:bg-stone-900 selection:text-white dark:bg-[#0F1115] dark:text-stone-100 dark:selection:bg-stone-200 dark:selection:text-stone-950">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

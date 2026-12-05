@@ -1,15 +1,11 @@
 import { useState } from "react";
 import {
-  BarChart3,
   CheckCircle2,
-  ClipboardCheck,
-  Clock,
-  Download,
   FileJson,
   FileSpreadsheet,
   ImageDown,
   RotateCcw,
-  Target,
+  X,
 } from "lucide-react";
 import { FRUIT_CLASSES, FRUIT_META } from "../constants";
 import type {
@@ -36,6 +32,8 @@ interface StatsAndDisplayPlanProps {
   onResetDisplayTargets: () => void;
   hoveredIndex: number | null;
   onHoverIndex: (index: number | null) => void;
+  selectedClass: FruitClass | null;
+  onToggleClassFilter: (cls: FruitClass) => void;
 }
 
 export function StatsAndDisplayPlan({
@@ -49,6 +47,8 @@ export function StatsAndDisplayPlan({
   onResetDisplayTargets,
   hoveredIndex,
   onHoverIndex,
+  selectedClass,
+  onToggleClassFilter,
 }: StatsAndDisplayPlanProps) {
   const [pngError, setPngError] = useState<string | null>(null);
   const safeFilename = filename ?? "scene.jpg";
@@ -77,96 +77,141 @@ export function StatsAndDisplayPlan({
     }
   };
 
-  return (
-    <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 shadow-sm">
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <BarChart3 className="h-4 w-4 text-cyan-400" />
-          <h2 className="text-sm font-semibold text-slate-100">
-            Подсчёт и план выкладки
-          </h2>
-        </div>
-        {result && (
-          <span className="rounded-md bg-slate-800 px-2 py-0.5 font-mono text-xs text-slate-300">
-            conf {result.conf_used.toFixed(2)}
-          </span>
-        )}
-      </div>
+  const indexedDetections = result
+    ? result.detections
+        .map((det, idx) => ({ det, idx }))
+        .filter(
+          ({ det }) =>
+            selectedClass === null || det.class_name === selectedClass,
+        )
+    : [];
 
-      <div className="grid grid-cols-2 gap-2.5">
-        <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
-          <div className="flex items-center gap-1.5 text-xs text-slate-400">
-            <Target className="h-3.5 w-3.5 text-cyan-400" />
-            Всего фруктов
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-3 gap-2">
+        <div className="rounded-lg border border-stone-200/80 bg-stone-50 p-2.5 dark:border-stone-800 dark:bg-[#12151B]">
+          <div className="text-[11px] text-stone-500 dark:text-stone-400">
+            Всего плодов
           </div>
-          <div className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-100">
+          <div className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-stone-900 dark:text-stone-100">
             {result ? result.total_objects : "—"}
           </div>
         </div>
-
-        <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
-          <div className="flex items-center gap-1.5 text-xs text-slate-400">
-            <Clock className="h-3.5 w-3.5 text-amber-400" />
-            Время инференса
+        <div className="rounded-lg border border-stone-200/80 bg-stone-50 p-2.5 dark:border-stone-800 dark:bg-[#12151B]">
+          <div className="text-[11px] text-stone-500 dark:text-stone-400">
+            Инференс
           </div>
-          <div className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-100">
+          <div className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-stone-900 dark:text-stone-100">
             {result ? `${result.latency_ms.toFixed(1)} мс` : "—"}
+          </div>
+        </div>
+        <div className="rounded-lg border border-stone-200/80 bg-stone-50 p-2.5 dark:border-stone-800 dark:bg-[#12151B]">
+          <div className="text-[11px] text-stone-500 dark:text-stone-400">
+            Порог conf
+          </div>
+          <div className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-stone-900 dark:text-stone-100">
+            {result ? result.conf_used.toFixed(2) : "—"}
           </div>
         </div>
       </div>
 
-      <div className="mt-3 grid grid-cols-2 gap-2">
-        {FRUIT_CLASSES.map((cls) => {
-          const meta = FRUIT_META[cls];
-          const count = result ? (result.counts[cls] ?? 0) : null;
-          return (
-            <div
-              key={cls}
-              className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs"
+      <div>
+        <div className="mb-1.5 flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold text-stone-800 dark:text-stone-200">
+            Сводка по классам
+          </span>
+          {selectedClass ? (
+            <button
+              type="button"
+              onClick={() => onToggleClassFilter(selectedClass)}
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-100"
             >
-              <div className="flex min-w-0 items-center gap-2">
-                <span
-                  className="h-2.5 w-2.5 shrink-0 rounded-full"
-                  style={{ backgroundColor: meta.stroke }}
-                />
-                <div className="min-w-0">
-                  <div className="truncate font-medium text-slate-200">
-                    {meta.labelRu}
+              <span>Сбросить фильтр</span>
+              <X className="h-3 w-3" />
+            </button>
+          ) : (
+            <span className="text-[11px] text-stone-500 dark:text-stone-400">
+              Нажмите на класс для подсветки
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          {FRUIT_CLASSES.map((cls) => {
+            const meta = FRUIT_META[cls];
+            const count = result ? (result.counts[cls] ?? 0) : null;
+            const target = displayTargets[cls] ?? 0;
+            const fillRatio =
+              count !== null && target > 0
+                ? Math.min(100, Math.round((count / target) * 100))
+                : 0;
+            const isSelected = selectedClass === cls;
+            const isDimmed = selectedClass !== null && !isSelected;
+
+            return (
+              <button
+                key={cls}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => onToggleClassFilter(cls)}
+                className={`rounded-lg border px-2.5 py-2 text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 dark:focus-visible:outline-stone-200 ${
+                  isSelected
+                    ? meta.activeCardClass
+                    : "border-stone-200 bg-white hover:border-stone-300 hover:bg-stone-50 dark:border-stone-800 dark:bg-[#12151B] dark:hover:border-stone-700 dark:hover:bg-[#1B1F28]"
+                } ${isDimmed ? "opacity-60 hover:opacity-100" : ""}`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span
+                      className="h-2.5 w-2.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: meta.stroke }}
+                    />
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-semibold text-stone-900 dark:text-stone-100">
+                        {meta.labelRu}
+                      </div>
+                      <div className="font-mono text-[10px] text-stone-500 dark:text-stone-400">
+                        {cls}
+                      </div>
+                    </div>
                   </div>
-                  <div className="font-mono text-[10px] text-slate-500">
-                    {cls}
-                  </div>
+                  <span className="rounded bg-stone-100 px-2 py-0.5 font-mono text-sm font-semibold tabular-nums text-stone-900 dark:bg-[#1E222B] dark:text-stone-100">
+                    {count ?? "—"}
+                  </span>
                 </div>
-              </div>
-              <span className="rounded-md bg-slate-800 px-2 py-0.5 font-mono text-sm font-bold tabular-nums text-slate-100">
-                {count ?? "—"}
-              </span>
-            </div>
-          );
-        })}
+                <div className="mt-2 h-[3px] w-full overflow-hidden rounded-full bg-stone-100 dark:bg-stone-800">
+                  <div
+                    className="h-full rounded-full transition-all duration-200"
+                    style={{
+                      width: `${fillRatio}%`,
+                      backgroundColor: meta.stroke,
+                    }}
+                  />
+                </div>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
-        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
-            <ClipboardCheck className="h-4 w-4 text-cyan-400" />
-            <h3 className="text-xs font-semibold text-slate-100">
-              План выкладки витрины
-            </h3>
-          </div>
+      <div className="rounded-lg border border-stone-200 bg-white p-3 dark:border-stone-800 dark:bg-[#12151B]">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-xs font-semibold text-stone-900 dark:text-stone-100">
+            План выкладки витрины
+          </h3>
           <div className="flex items-center gap-1.5">
             {result && (
               <span
-                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium tabular-nums ${
                   totalDeficit === 0
-                    ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-200"
-                    : "border-amber-500/40 bg-amber-500/15 text-amber-200"
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/45 dark:text-emerald-200"
+                    : "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/45 dark:text-amber-200"
                 }`}
               >
                 {totalDeficit === 0 ? (
                   <>
                     <CheckCircle2 className="h-3 w-3" />
-                    Витрина в норме
+                    Норма
                   </>
                 ) : (
                   `Доложить: ${totalDeficit} шт.`
@@ -177,7 +222,7 @@ export function StatsAndDisplayPlan({
               type="button"
               onClick={onResetDisplayTargets}
               title="Сбросить план выкладки к стандартным нормам"
-              className="rounded-lg border border-slate-700 bg-slate-800/80 p-1 text-slate-300 transition hover:bg-slate-700"
+              className="rounded-md border border-stone-200 bg-white p-1 text-stone-500 transition hover:bg-stone-50 hover:text-stone-900 dark:border-stone-800 dark:bg-[#171A21] dark:text-stone-400 dark:hover:bg-[#222733] dark:hover:text-stone-100"
             >
               <RotateCcw className="h-3 w-3" />
             </button>
@@ -192,14 +237,14 @@ export function StatsAndDisplayPlan({
         >
           <table className="w-full border-collapse text-left text-xs">
             <thead>
-              <tr className="border-b border-slate-800 text-[11px] text-slate-400">
+              <tr className="border-b border-stone-200 text-[11px] text-stone-500 dark:border-stone-800 dark:text-stone-400">
                 <th className="py-1.5 pr-2 font-medium">Фрукт</th>
                 <th className="px-2 py-1.5 text-center font-medium">Факт</th>
                 <th className="px-2 py-1.5 text-center font-medium">План</th>
                 <th className="py-1.5 pl-2 text-right font-medium">Статус</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/70">
+            <tbody className="divide-y divide-stone-100 dark:divide-stone-800/80">
               {FRUIT_CLASSES.map((cls) => {
                 const meta = FRUIT_META[cls];
                 const actual = result ? (result.counts[cls] ?? 0) : null;
@@ -209,7 +254,10 @@ export function StatsAndDisplayPlan({
 
                 return (
                   <tr key={cls}>
-                    <th scope="row" className="py-2 pr-2 font-medium text-slate-200">
+                    <th
+                      scope="row"
+                      className="py-1.5 pr-2 font-medium text-stone-800 dark:text-stone-200"
+                    >
                       <span className="inline-flex items-center gap-1.5">
                         <span
                           className="h-2 w-2 rounded-full"
@@ -218,10 +266,10 @@ export function StatsAndDisplayPlan({
                         {meta.labelRu}
                       </span>
                     </th>
-                    <td className="px-2 py-2 text-center font-mono tabular-nums text-slate-200">
+                    <td className="px-2 py-1.5 text-center font-mono tabular-nums text-stone-700 dark:text-stone-300">
                       {actual ?? "—"}
                     </td>
-                    <td className="px-2 py-2 text-center">
+                    <td className="px-2 py-1.5 text-center">
                       <input
                         type="number"
                         min={0}
@@ -239,23 +287,25 @@ export function StatsAndDisplayPlan({
                               : 0,
                           );
                         }}
-                        className="w-14 rounded-md border border-slate-700 bg-slate-900 px-1.5 py-1 text-center font-mono text-xs tabular-nums text-slate-100 focus:border-cyan-400 focus:outline-none"
+                        className="w-14 rounded-md border border-stone-200 bg-stone-50 px-1.5 py-0.5 text-center font-mono text-xs tabular-nums text-stone-900 focus:border-stone-500 focus:bg-white focus:outline-none dark:border-stone-700 dark:bg-[#171A21] dark:text-stone-100 dark:focus:border-stone-500 dark:focus:bg-[#1E222B]"
                       />
                     </td>
-                    <td className="py-2 pl-2 text-right">
+                    <td className="py-1.5 pl-2 text-right">
                       {actual === null ? (
-                        <span className="text-slate-500">—</span>
+                        <span className="text-stone-400 dark:text-stone-600">
+                          —
+                        </span>
                       ) : deficit > 0 ? (
-                        <span className="inline-block rounded-md border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-amber-200">
+                        <span className="inline-block rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/45 dark:text-amber-200">
                           +{deficit} шт.
                         </span>
                       ) : target === 0 ? (
-                        <span className="text-[11px] text-slate-500">
+                        <span className="text-[11px] text-stone-400 dark:text-stone-500">
                           План 0
                         </span>
                       ) : (
-                        <span className="inline-block rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
-                          Норма ✓
+                        <span className="inline-block rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[11px] font-medium text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/45 dark:text-emerald-200">
+                          Норма
                         </span>
                       )}
                     </td>
@@ -267,56 +317,64 @@ export function StatsAndDisplayPlan({
         </div>
       </div>
 
-      <div className="mt-3 grid grid-cols-3 gap-2">
-        <button
-          type="button"
-          disabled={!result || !previewUrl}
-          onClick={() => void handlePngDownload()}
-          className="inline-flex items-center justify-center gap-1 rounded-xl border border-slate-700 bg-slate-800/80 px-2 py-2 text-xs font-medium text-slate-100 transition hover:border-cyan-500/50 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-45"
-        >
-          <ImageDown className="h-3.5 w-3.5 text-cyan-400" />
-          PNG
-        </button>
-        <button
-          type="button"
-          disabled={!result}
-          onClick={() =>
-            result &&
-            downloadJsonReport(result, portionGrams, nutritionRef, safeFilename)
-          }
-          className="inline-flex items-center justify-center gap-1 rounded-xl border border-slate-700 bg-slate-800/80 px-2 py-2 text-xs font-medium text-slate-100 transition hover:border-cyan-500/50 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-45"
-        >
-          <FileJson className="h-3.5 w-3.5 text-cyan-400" />
-          JSON
-        </button>
-        <button
-          type="button"
-          disabled={!result}
-          onClick={() =>
-            result && downloadCsvReport(result, portionGrams, safeFilename)
-          }
-          className="inline-flex items-center justify-center gap-1 rounded-xl border border-slate-700 bg-slate-800/80 px-2 py-2 text-xs font-medium text-slate-100 transition hover:border-emerald-500/50 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-45"
-        >
-          <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-400" />
-          CSV
-        </button>
+      <div>
+        <div className="mb-1.5 text-xs font-semibold text-stone-800 dark:text-stone-200">
+          Экспорт текущей сцены
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          <button
+            type="button"
+            disabled={!result || !previewUrl}
+            onClick={() => void handlePngDownload()}
+            className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-stone-200 bg-white px-2 text-xs font-medium text-stone-700 transition hover:border-stone-300 hover:bg-stone-50 hover:text-stone-900 disabled:cursor-not-allowed disabled:opacity-45 dark:border-stone-800 dark:bg-[#12151B] dark:text-stone-200 dark:hover:border-stone-700 dark:hover:bg-[#1E222B]"
+          >
+            <ImageDown className="h-3.5 w-3.5 text-stone-600 dark:text-stone-400" />
+            PNG
+          </button>
+          <button
+            type="button"
+            disabled={!result}
+            onClick={() =>
+              result &&
+              downloadJsonReport(result, portionGrams, nutritionRef, safeFilename)
+            }
+            className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-stone-200 bg-white px-2 text-xs font-medium text-stone-700 transition hover:border-stone-300 hover:bg-stone-50 hover:text-stone-900 disabled:cursor-not-allowed disabled:opacity-45 dark:border-stone-800 dark:bg-[#12151B] dark:text-stone-200 dark:hover:border-stone-700 dark:hover:bg-[#1E222B]"
+          >
+            <FileJson className="h-3.5 w-3.5 text-stone-600 dark:text-stone-400" />
+            JSON
+          </button>
+          <button
+            type="button"
+            disabled={!result}
+            onClick={() =>
+              result && downloadCsvReport(result, portionGrams, safeFilename)
+            }
+            className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-stone-200 bg-white px-2 text-xs font-medium text-stone-700 transition hover:border-stone-300 hover:bg-stone-50 hover:text-stone-900 disabled:cursor-not-allowed disabled:opacity-45 dark:border-stone-800 dark:bg-[#12151B] dark:text-stone-200 dark:hover:border-stone-700 dark:hover:bg-[#1E222B]"
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5 text-stone-600 dark:text-stone-400" />
+            CSV
+          </button>
+        </div>
+        {pngError && (
+          <p className="mt-1.5 text-xs text-rose-700 dark:text-rose-400">
+            {pngError}
+          </p>
+        )}
       </div>
 
-      {pngError && (
-        <p className="mt-2 text-xs text-rose-300">{pngError}</p>
-      )}
-
       {result && result.detections.length > 0 && (
-        <div className="mt-4">
-          <div className="mb-1.5 flex items-center justify-between text-xs font-medium text-slate-400">
-            <span>Детекции ({result.detections.length})</span>
-            <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">
-              <Download className="h-3 w-3" />
+        <div>
+          <div className="mb-1.5 flex items-center justify-between text-xs">
+            <span className="font-semibold text-stone-800 dark:text-stone-200">
+              Детекции ({indexedDetections.length}
+              {selectedClass ? ` из ${result.detections.length}` : ""})
+            </span>
+            <span className="text-[11px] text-stone-500 dark:text-stone-400">
               Наведите для подсветки
             </span>
           </div>
-          <div className="max-h-48 space-y-1.5 overflow-y-auto pr-1">
-            {result.detections.map((det, idx) => {
+          <div className="max-h-44 space-y-1 overflow-y-auto pr-1">
+            {indexedDetections.map(({ det, idx }) => {
               const meta = FRUIT_META[det.class_name] ?? FRUIT_META.apple;
               const isHovered = hoveredIndex === idx;
               return (
@@ -326,24 +384,27 @@ export function StatsAndDisplayPlan({
                   onMouseLeave={() => onHoverIndex(null)}
                   className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs transition ${
                     isHovered
-                      ? "border-cyan-400/70 bg-cyan-500/10"
-                      : "border-slate-800 bg-slate-950/60 hover:border-slate-700"
+                      ? "border-stone-400 bg-stone-100 dark:border-stone-600 dark:bg-[#222733]"
+                      : "border-stone-200 bg-white hover:border-stone-300 hover:bg-stone-50 dark:border-stone-800 dark:bg-[#12151B] dark:hover:border-stone-700 dark:hover:bg-[#1B1F28]"
                   }`}
                 >
                   <div className="flex min-w-0 items-center gap-2">
                     <span
-                      className="h-2.5 w-2.5 shrink-0 rounded-full"
+                      className="h-2 w-2 shrink-0 rounded-full"
                       style={{ backgroundColor: meta.stroke }}
                     />
-                    <span className="truncate font-medium text-slate-200">
-                      #{idx + 1} {det.class_name}
+                    <span className="truncate font-medium text-stone-800 dark:text-stone-200">
+                      <span className="font-mono text-stone-400 tabular-nums dark:text-stone-500">
+                        #{idx + 1}
+                      </span>{" "}
+                      {meta.labelRu}
                     </span>
                   </div>
-                  <div className="flex shrink-0 items-center gap-2 font-mono text-[11px]">
-                    <span className="text-slate-400">
+                  <div className="flex shrink-0 items-center gap-2 font-mono text-[11px] tabular-nums">
+                    <span className="text-stone-400 dark:text-stone-500">
                       [{det.bbox_xyxy.map((v) => Math.round(v)).join(", ")}]
                     </span>
-                    <span className="rounded bg-slate-800 px-1.5 py-0.5 font-semibold text-cyan-300">
+                    <span className="rounded bg-stone-100 px-1.5 py-0.5 font-semibold text-stone-900 dark:bg-[#1E222B] dark:text-stone-100">
                       {(det.confidence * 100).toFixed(1)}%
                     </span>
                   </div>
@@ -353,6 +414,6 @@ export function StatsAndDisplayPlan({
           </div>
         </div>
       )}
-    </section>
+    </div>
   );
 }

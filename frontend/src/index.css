@@ -4,11 +4,24 @@
 
 @layer base {
   :root {
-    --brand-color: #22d3ee;
-    color-scheme: dark;
+    --brand-color: #1c1917;
+    --slider-track-color: #8c8680;
+    --slider-fill-color: #1c1917;
+    --slider-thumb-color: #ffffff;
+    --slider-thumb-border: #1c1917;
+    --tab-indicator: #1c1917;
+    --table-head-bg: #ffffff;
+    color-scheme: light;
   }
 
-  html {
+  html.dark {
+    --brand-color: #e7e5e4;
+    --slider-track-color: #6b6661;
+    --slider-fill-color: #e7e5e4;
+    --slider-thumb-color: #171a21;
+    --slider-thumb-border: #e7e5e4;
+    --tab-indicator: #f5f5f4;
+    --table-head-bg: #171a21;
     color-scheme: dark;
   }
 
@@ -17,34 +30,107 @@
   }
 }
 
-/* Fallback styling when accent-color is unavailable */
-@supports not (accent-color: auto) {
-  input[type="range"] {
-    -webkit-appearance: none;
-    appearance: none;
-    background: transparent;
-  }
+/* Native range slider styling (separate WebKit & Firefox rule blocks) */
+input[type="range"].conf-slider {
+  --slider-track-size: 6px;
+  --slider-thumb-size: 16px;
+  --slider-track-radius: 999px;
+  --slider-thumb-radius: 50%;
+  --slider-progress: calc(
+    (var(--control-value, 0.35) - var(--attr-min, 0.05)) /
+    (var(--attr-max, 0.95) - var(--attr-min, 0.05)) * 100%
+  );
 
-  input[type="range"]::-webkit-slider-runnable-track {
-    height: 8px;
-    border-radius: 9999px;
-    background: #1e293b;
-  }
+  -webkit-appearance: none;
+  appearance: none;
+  inline-size: 100%;
+  block-size: 28px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
 
-  input[type="range"]::-webkit-slider-thumb {
-    -webkit-appearance: none;
-    appearance: none;
-    height: 16px;
-    width: 16px;
-    margin-top: -4px;
-    border-radius: 9999px;
-    background: var(--brand-color, #22d3ee);
-    cursor: pointer;
-  }
+input[type="range"].conf-slider:focus-visible {
+  outline: 2px solid var(--slider-fill-color);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
 
-  input[type="checkbox"] {
-    accent-color: var(--brand-color, #22d3ee);
-  }
+input[type="range"].conf-slider::-webkit-slider-runnable-track {
+  block-size: var(--slider-track-size);
+  border: 0;
+  border-radius: var(--slider-track-radius);
+  background: linear-gradient(
+    to right,
+    var(--slider-fill-color) var(--slider-progress),
+    var(--slider-track-color) var(--slider-progress)
+  );
+}
+
+input[type="range"].conf-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  inline-size: var(--slider-thumb-size);
+  block-size: var(--slider-thumb-size);
+  margin-block-start: calc(
+    (var(--slider-track-size) - var(--slider-thumb-size)) / 2
+  );
+  border: 2px solid var(--slider-thumb-border);
+  border-radius: var(--slider-thumb-radius);
+  background: var(--slider-thumb-color);
+  box-shadow: 0 1px 2px rgba(28, 25, 23, 0.2);
+}
+
+input[type="range"].conf-slider::-moz-range-track {
+  block-size: var(--slider-track-size);
+  border: 0;
+  border-radius: var(--slider-track-radius);
+  background: var(--slider-track-color);
+}
+
+input[type="range"].conf-slider::-moz-range-progress {
+  block-size: var(--slider-track-size);
+  border-radius: var(--slider-track-radius);
+  background: var(--slider-fill-color);
+}
+
+input[type="range"].conf-slider::-moz-range-thumb {
+  inline-size: var(--slider-thumb-size);
+  block-size: var(--slider-thumb-size);
+  border: 2px solid var(--slider-thumb-border);
+  border-radius: var(--slider-thumb-radius);
+  background: var(--slider-thumb-color);
+  box-shadow: 0 1px 2px rgba(28, 25, 23, 0.2);
+}
+
+/* Native modal dialog scroll containment & backdrop */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgba(28, 25, 23, 0.45);
+  backdrop-filter: blur(2px);
+}
+
+html.dark dialog::backdrop {
+  background-color: rgba(8, 10, 14, 0.68);
+}
+
+/* Accessible tab active indicator without layout shift */
+[role="tab"] {
+  position: relative;
+}
+
+[role="tab"][aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  border-block-end: 2px solid var(--tab-indicator);
 }
 
 .table-wrapper {
@@ -56,4 +142,5 @@
   position: sticky;
   inset-block-start: 0;
   z-index: 1;
+  background: var(--table-head-bg);
 }

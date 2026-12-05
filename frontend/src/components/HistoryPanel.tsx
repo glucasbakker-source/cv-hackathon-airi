@@ -23,7 +23,6 @@ interface HistoryPanelProps {
   onOpenRecord: (id: number) => void;
   onDeleteRecord: (id: number) => void;
   onExport: (format: "csv" | "json", ids?: number[]) => Promise<void>;
-  onGoToInspector: () => void;
 }
 
 function formatDateTime(iso: string): string {
@@ -32,7 +31,6 @@ function formatDateTime(iso: string): string {
   return d.toLocaleString("ru-RU", {
     day: "2-digit",
     month: "2-digit",
-    year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
   });
@@ -49,7 +47,6 @@ export function HistoryPanel({
   onOpenRecord,
   onDeleteRecord,
   onExport,
-  onGoToInspector,
 }: HistoryPanelProps) {
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [exportingKey, setExportingKey] = useState<string | null>(null);
@@ -95,67 +92,59 @@ export function HistoryPanel({
   };
 
   return (
-    <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 shadow-sm sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-cyan-500/15 text-cyan-400">
-            <History className="h-5 w-5" />
-          </div>
-          <div>
-            <h2 className="text-base font-semibold text-slate-100">
-              История сохранённых сцен (SQLite)
-            </h2>
-            <p className="text-xs text-slate-400">
-              Записи сохраняются между перезапусками сервера · кликните по
-              карточке для повторного просмотра с рамками
-            </p>
-          </div>
+    <div className="space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <h3 className="text-xs font-semibold text-stone-900 dark:text-stone-100">
+            Сохранённые сцены (SQLite)
+          </h3>
+          <p className="text-[11px] text-stone-500 dark:text-stone-400">
+            Восстановление рамок после перезагрузки и экспорт
+          </p>
         </div>
 
         <button
           type="button"
           onClick={onRefresh}
           disabled={loading}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium text-slate-200 transition hover:bg-slate-700 disabled:opacity-50"
+          className="inline-flex h-7 items-center gap-1 rounded-md border border-stone-200 bg-white px-2.5 text-[11px] font-medium text-stone-700 transition hover:bg-stone-50 disabled:opacity-50 dark:border-stone-800 dark:bg-[#12151B] dark:text-stone-200 dark:hover:bg-[#1E222B]"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+          <RefreshCw className={`h-3 w-3 ${loading ? "animate-spin" : ""}`} />
           Обновить
         </button>
       </div>
 
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
-        <label
-          htmlFor={selectAllId}
-          className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-200"
-        >
-          <input
-            id={selectAllId}
-            type="checkbox"
-            checked={allSelected}
-            disabled={items.length === 0}
-            onChange={toggleSelectAll}
-            className="h-4 w-4 rounded border-slate-600 bg-slate-900 accent-cyan-400"
-          />
-          <span>
-            Выбрано:{" "}
-            <span className="font-mono font-semibold text-cyan-300">
-              {visibleSelectedIds.length}
-            </span>{" "}
-            из {items.length}
-          </span>
-        </label>
+      <div className="space-y-2 rounded-lg border border-stone-200 bg-stone-50 p-2.5 dark:border-stone-800 dark:bg-[#12151B]">
+        <div className="flex items-center justify-between gap-2">
+          <label
+            htmlFor={selectAllId}
+            className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-stone-700 dark:text-stone-300"
+          >
+            <input
+              id={selectAllId}
+              type="checkbox"
+              checked={allSelected}
+              disabled={items.length === 0}
+              onChange={toggleSelectAll}
+              className="h-3.5 w-3.5 rounded border-stone-300 dark:border-stone-700"
+            />
+            <span className="tabular-nums">
+              Выбрано {visibleSelectedIds.length} из {items.length}
+            </span>
+          </label>
+        </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-2 gap-1.5">
           <button
             type="button"
             disabled={visibleSelectedIds.length === 0 || exportingKey !== null}
             onClick={() =>
               void runExport("sel-csv", "csv", visibleSelectedIds)
             }
-            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-medium text-emerald-200 transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex h-7 items-center justify-center gap-1 rounded-md border border-stone-200 bg-white px-2 text-[11px] font-medium text-stone-700 transition hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-45 dark:border-stone-800 dark:bg-[#171A21] dark:text-stone-200 dark:hover:bg-[#222733]"
           >
-            <FileSpreadsheet className="h-3.5 w-3.5" />
-            Экспорт выбранных CSV
+            <FileSpreadsheet className="h-3 w-3 text-stone-600 dark:text-stone-400" />
+            Выбр. CSV
           </button>
 
           <button
@@ -164,30 +153,30 @@ export function HistoryPanel({
             onClick={() =>
               void runExport("sel-json", "json", visibleSelectedIds)
             }
-            className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-3 py-1.5 text-xs font-medium text-cyan-200 transition hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex h-7 items-center justify-center gap-1 rounded-md border border-stone-200 bg-white px-2 text-[11px] font-medium text-stone-700 transition hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-45 dark:border-stone-800 dark:bg-[#171A21] dark:text-stone-200 dark:hover:bg-[#222733]"
           >
-            <FileJson className="h-3.5 w-3.5" />
-            Экспорт выбранных JSON
+            <FileJson className="h-3 w-3 text-stone-600 dark:text-stone-400" />
+            Выбр. JSON
           </button>
 
           <button
             type="button"
             disabled={items.length === 0 || exportingKey !== null}
             onClick={() => void runExport("all-csv", "csv")}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-emerald-500/50 hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex h-7 items-center justify-center gap-1 rounded-md border border-stone-200 bg-white px-2 text-[11px] font-medium text-stone-700 transition hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-45 dark:border-stone-800 dark:bg-[#171A21] dark:text-stone-200 dark:hover:bg-[#222733]"
           >
-            <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-400" />
-            Вся история CSV
+            <FileSpreadsheet className="h-3 w-3 text-stone-600 dark:text-stone-400" />
+            Вся CSV
           </button>
 
           <button
             type="button"
             disabled={items.length === 0 || exportingKey !== null}
             onClick={() => void runExport("all-json", "json")}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-cyan-500/50 hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex h-7 items-center justify-center gap-1 rounded-md border border-stone-200 bg-white px-2 text-[11px] font-medium text-stone-700 transition hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-45 dark:border-stone-800 dark:bg-[#171A21] dark:text-stone-200 dark:hover:bg-[#222733]"
           >
-            <FileJson className="h-3.5 w-3.5 text-cyan-400" />
-            Вся история JSON
+            <FileJson className="h-3 w-3 text-stone-600 dark:text-stone-400" />
+            Вся JSON
           </button>
         </div>
       </div>
@@ -195,38 +184,30 @@ export function HistoryPanel({
       {(error || exportError) && (
         <div
           role="alert"
-          className="mt-3 flex items-start gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200"
+          className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-900 dark:border-rose-900/60 dark:bg-rose-950/45 dark:text-rose-200"
         >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-600 dark:text-rose-400" />
           <span>{exportError ?? error}</span>
         </div>
       )}
 
       {loading && items.length === 0 ? (
-        <div className="mt-6 flex items-center justify-center gap-2 rounded-xl border border-slate-800 bg-slate-950/50 py-12 text-sm text-slate-400">
-          <Loader2 className="h-4 w-4 animate-spin text-cyan-400" />
+        <div className="flex items-center justify-center gap-2 rounded-lg border border-stone-200 bg-stone-50 py-10 text-xs text-stone-500 dark:border-stone-800 dark:bg-[#12151B] dark:text-stone-400">
+          <Loader2 className="h-4 w-4 animate-spin text-stone-600 dark:text-stone-300" />
           Загрузка истории...
         </div>
       ) : items.length === 0 ? (
-        <div className="mt-6 flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-800 bg-slate-950/40 px-4 py-14 text-center">
-          <History className="mb-3 h-8 w-8 text-slate-500" />
-          <p className="text-sm font-medium text-slate-200">
+        <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-stone-200 bg-stone-50/60 px-4 py-10 text-center dark:border-stone-800 dark:bg-[#12151B]/60">
+          <History className="mb-2 h-6 w-6 text-stone-400 dark:text-stone-500" />
+          <p className="text-xs font-medium text-stone-700 dark:text-stone-300">
             История проверок пока пуста
           </p>
-          <p className="mt-1 max-w-md text-xs text-slate-400">
-            Проанализируйте фото витрины на вкладке «Контроль витрины» и нажмите
-            «Сохранить сцену в историю».
+          <p className="mt-1 text-[11px] text-stone-500 dark:text-stone-400">
+            Распознайте фото на холсте слева и нажмите «Сохранить в историю».
           </p>
-          <button
-            type="button"
-            onClick={onGoToInspector}
-            className="mt-4 rounded-xl border border-cyan-500/40 bg-cyan-500/15 px-4 py-2 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25"
-          >
-            Перейти к проверке витрины
-          </button>
         </div>
       ) : (
-        <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+        <div className="space-y-2.5">
           {items.map((item) => {
             const isSelected = visibleSelectedIds.includes(item.id);
             const isActive = activeRecordId === item.id;
@@ -236,63 +217,63 @@ export function HistoryPanel({
             return (
               <article
                 key={item.id}
-                className={`flex flex-col justify-between gap-3 rounded-xl border p-3 transition ${
+                className={`rounded-lg border p-2.5 transition ${
                   isActive
-                    ? "border-cyan-400 bg-cyan-500/10 ring-1 ring-cyan-400/30"
-                    : "border-slate-800 bg-slate-950/60 hover:border-slate-700"
+                    ? "border-stone-900 bg-stone-50/90 dark:border-stone-300 dark:bg-[#1D212A]"
+                    : "border-stone-200 bg-white hover:border-stone-300 dark:border-stone-800 dark:bg-[#12151B] dark:hover:border-stone-700"
                 }`}
               >
-                <div className="flex items-start gap-3">
+                <div className="flex items-start gap-2.5">
                   <input
                     type="checkbox"
                     aria-label={`Выбрать запись #${item.id}`}
                     checked={isSelected}
                     onChange={() => toggleItem(item.id)}
-                    className="mt-1 h-4 w-4 shrink-0 rounded border-slate-600 bg-slate-900 accent-cyan-400"
+                    className="mt-1 h-3.5 w-3.5 shrink-0 rounded border-stone-300 dark:border-stone-700"
                   />
 
                   <button
                     type="button"
                     onClick={() => onOpenRecord(item.id)}
-                    className="group relative h-20 w-24 shrink-0 overflow-hidden rounded-lg border border-slate-700/80 bg-slate-900"
-                    title="Открыть сцену с рамками"
+                    title="Открыть сцену на холсте"
+                    className="h-14 w-16 shrink-0 overflow-hidden rounded-md border border-stone-200 bg-stone-100 dark:border-stone-800 dark:bg-[#171A21]"
                   >
                     <img
                       src={item.image_url}
                       alt={`Сцена #${item.id}`}
                       loading="lazy"
-                      className="h-full w-full object-cover transition group-hover:scale-105"
+                      className="h-full w-full object-cover"
                     />
                   </button>
 
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <div className="flex items-center justify-between gap-2">
                       <button
                         type="button"
                         onClick={() => onOpenRecord(item.id)}
-                        className="text-left text-xs font-semibold text-slate-100 hover:text-cyan-300"
+                        className="text-left text-xs font-semibold tabular-nums text-stone-900 hover:underline dark:text-stone-100"
                       >
                         Сцена #{item.id}
                       </button>
-                      <span className="font-mono text-[11px] text-slate-400">
+                      <span className="font-mono text-[10px] tabular-nums text-stone-500 dark:text-stone-400">
                         {formatDateTime(item.created_at)}
                       </span>
                     </div>
 
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-slate-300">
-                      <span className="rounded bg-slate-800 px-1.5 py-0.5">
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-[10px] tabular-nums text-stone-600 dark:text-stone-300">
+                      <span className="rounded bg-stone-100 px-1.5 py-0.5 dark:bg-[#1E222B]">
                         Всего: {item.total_objects}
                       </span>
-                      <span className="rounded bg-slate-800 px-1.5 py-0.5 text-cyan-300">
+                      <span className="rounded bg-stone-100 px-1.5 py-0.5 dark:bg-[#1E222B]">
                         conf {item.conf_used.toFixed(2)}
                       </span>
                     </div>
 
-                    <div className="mt-2 flex flex-wrap gap-1">
+                    <div className="mt-1.5 flex flex-wrap gap-1">
                       {FRUIT_CLASSES.map((cls) => (
                         <span
                           key={cls}
-                          className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-medium ${FRUIT_META[cls].badgeClass}`}
+                          className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-medium tabular-nums ${FRUIT_META[cls].badgeClass}`}
                         >
                           {FRUIT_META[cls].labelRu}: {item.counts[cls] ?? 0}
                         </span>
@@ -300,38 +281,38 @@ export function HistoryPanel({
                     </div>
 
                     {item.note && (
-                      <p className="mt-1.5 truncate text-xs text-slate-400">
+                      <p className="mt-1.5 truncate text-[11px] text-stone-600 dark:text-stone-400">
                         {item.note}
                       </p>
                     )}
                   </div>
                 </div>
 
-                <div className="flex items-center justify-end gap-2 border-t border-slate-800/70 pt-2">
+                <div className="mt-2 flex items-center justify-end gap-1.5 border-t border-stone-100 pt-2 dark:border-stone-800">
                   <button
                     type="button"
                     disabled={isOpening || isDeleting}
                     onClick={() => onOpenRecord(item.id)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-1 text-xs font-medium text-cyan-200 transition hover:bg-cyan-500/25 disabled:opacity-50"
+                    className="inline-flex h-7 items-center gap-1 rounded-md border border-stone-200 bg-white px-2.5 text-[11px] font-medium text-stone-800 transition hover:bg-stone-50 disabled:opacity-50 dark:border-stone-800 dark:bg-[#171A21] dark:text-stone-200 dark:hover:bg-[#222733]"
                   >
                     {isOpening ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <Loader2 className="h-3 w-3 animate-spin" />
                     ) : (
-                      <ExternalLink className="h-3.5 w-3.5" />
+                      <ExternalLink className="h-3 w-3 text-stone-500 dark:text-stone-400" />
                     )}
-                    Открыть на экране
+                    Открыть
                   </button>
 
                   <button
                     type="button"
                     disabled={isDeleting || isOpening}
                     onClick={() => onDeleteRecord(item.id)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-rose-500/35 bg-rose-500/10 px-2.5 py-1 text-xs font-medium text-rose-200 transition hover:bg-rose-500/20 disabled:opacity-50"
+                    className="inline-flex h-7 items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2.5 text-[11px] font-medium text-rose-800 transition hover:bg-rose-100 disabled:opacity-50 dark:border-rose-900/60 dark:bg-rose-950/45 dark:text-rose-200 dark:hover:bg-rose-950/75"
                   >
                     {isDeleting ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <Loader2 className="h-3 w-3 animate-spin" />
                     ) : (
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash2 className="h-3 w-3" />
                     )}
                     Удалить
                   </button>
@@ -341,6 +322,6 @@ export function HistoryPanel({
           })}
         </div>
       )}
-    </section>
+    </div>
   );
 }

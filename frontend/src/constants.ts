@@ -29,7 +29,7 @@ export const ALLOWED_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp"] as const;
 
 export const CONF_PRESETS: ConfPreset[] = [
   {
-    label: "Макс. полнота 0.20",
+    label: "Полнота 0.20",
     value: 0.2,
     hint: "Найти максимум плодов в тени и перекрытиях",
   },
@@ -39,7 +39,7 @@ export const CONF_PRESETS: ConfPreset[] = [
     hint: "Основной режим контроля выкладки",
   },
   {
-    label: "Строгий учёт 0.55",
+    label: "Строгий 0.55",
     value: 0.55,
     hint: "Минимум ложных срабатываний",
   },
@@ -79,39 +79,57 @@ export const DEMO_SAMPLES: DemoSample[] = [
 export interface FruitMeta {
   labelRu: string;
   stroke: string;
+  labelBg: string;
   fill: string;
   text: string;
   badgeClass: string;
+  activeCardClass: string;
 }
 
 export const FRUIT_META: Record<FruitClass, FruitMeta> = {
   apple: {
     labelRu: "Яблоко",
-    stroke: "#fb7185",
-    fill: "rgba(251, 113, 133, 0.18)",
-    text: "#4c0519",
-    badgeClass: "border-rose-500/30 bg-rose-500/10 text-rose-200",
+    stroke: "#E11D48",
+    labelBg: "#BE123C",
+    fill: "rgba(225, 29, 72, 0.16)",
+    text: "#FFFFFF",
+    badgeClass:
+      "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-200",
+    activeCardClass:
+      "border-rose-600 bg-rose-50/70 ring-1 ring-rose-600/20 dark:border-rose-500/80 dark:bg-rose-950/35 dark:ring-rose-500/20",
   },
   banana: {
     labelRu: "Банан",
-    stroke: "#facc15",
-    fill: "rgba(250, 204, 21, 0.18)",
-    text: "#422006",
-    badgeClass: "border-yellow-500/30 bg-yellow-500/10 text-yellow-200",
+    stroke: "#F59E0B",
+    labelBg: "#F59E0B",
+    fill: "rgba(245, 158, 11, 0.18)",
+    text: "#1C1917",
+    badgeClass:
+      "border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-200",
+    activeCardClass:
+      "border-amber-500 bg-amber-50/70 ring-1 ring-amber-500/25 dark:border-amber-500/80 dark:bg-amber-950/35 dark:ring-amber-500/20",
   },
   pear: {
     labelRu: "Груша",
-    stroke: "#34d399",
-    fill: "rgba(52, 211, 153, 0.18)",
-    text: "#022c22",
-    badgeClass: "border-emerald-500/30 bg-emerald-500/10 text-emerald-200",
+    stroke: "#059669",
+    labelBg: "#047857",
+    fill: "rgba(5, 150, 105, 0.16)",
+    text: "#FFFFFF",
+    badgeClass:
+      "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-200",
+    activeCardClass:
+      "border-emerald-600 bg-emerald-50/70 ring-1 ring-emerald-600/20 dark:border-emerald-500/80 dark:bg-emerald-950/35 dark:ring-emerald-500/20",
   },
   orange: {
     labelRu: "Апельсин",
-    stroke: "#fb923c",
-    fill: "rgba(251, 146, 60, 0.18)",
-    text: "#431407",
-    badgeClass: "border-orange-500/30 bg-orange-500/10 text-orange-200",
+    stroke: "#EA580C",
+    labelBg: "#C2410C",
+    fill: "rgba(234, 88, 12, 0.16)",
+    text: "#FFFFFF",
+    badgeClass:
+      "border-orange-200 bg-orange-50 text-orange-800 dark:border-orange-900/60 dark:bg-orange-950/50 dark:text-orange-200",
+    activeCardClass:
+      "border-orange-600 bg-orange-50/70 ring-1 ring-orange-600/20 dark:border-orange-500/80 dark:bg-orange-950/35 dark:ring-orange-500/20",
   },
 };
 
@@ -123,6 +141,7 @@ export const DEFAULT_DISPLAY_TARGETS: DisplayTargets = {
 };
 
 export const DISPLAY_TARGETS_STORAGE_KEY = "airi_cv_display_targets_v1";
+export const THEME_STORAGE_KEY = "airi_cv_theme";
 
 export const FALLBACK_NUTRITION_REFERENCE: NutritionReference = {
   source: "USDA FoodData Central",
