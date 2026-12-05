@@ -20,6 +20,11 @@ from ultralytics import YOLO
 from ultralytics.models.yolo.detect import DetectionTrainer
 from ultralytics.utils.metrics import box_iou
 
+try:
+    from ml.banned_images import load_banned_tokens, matched_banned_token
+except ImportError:
+    from banned_images import load_banned_tokens, matched_banned_token
+
 ROOT = Path(__file__).resolve().parents[1]
 CLASSES = ("apple", "banana", "pear", "orange")
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff"}
@@ -85,6 +90,7 @@ def stage_data(config, run):
         if any(root.is_relative_to(other) for key, other in roots.items() if key != name):
             raise ValueError(f"Dataset directories must be disjoint: {root}")
     validation_hashes = set()
+    banned_tokens = load_banned_tokens()
     excluded = set(config.get("excluded_training_stems", ()))
     for name, root in roots.items():
         sources = [path for path in image_files(root) if name == "own_val" or path.stem not in excluded]
@@ -92,6 +98,11 @@ def stage_data(config, run):
             raise ValueError(f"No images for {name} in {root / 'images'}")
         destination = run / "dataset" / name
         for image in sources:
+            banned_hit = matched_banned_token(image, tokens=banned_tokens)
+            if banned_hit is not None:
+                raise ValueError(
+                    f"Banned image detected in {name} (matched '{banned_hit}' in configs/banned_images.txt): {image}"
+                )
             relative = image.relative_to(root / "images")
             label = root / "labels" / relative.with_suffix(".txt")
             if not image.resolve().is_relative_to(root) or not label.resolve().is_relative_to(root):

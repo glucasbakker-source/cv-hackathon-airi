@@ -2,23 +2,23 @@ model: models/best.onnx
 database: data/history.db
 uploads: data/uploads
 frontend_dist: frontend/dist
-default_conf: 0.34
+default_conf: 0.13
 iou_threshold: 0.60
 
 model_info:
-  architecture: YOLO26m (Exp 3, ONNX 800×800, class-agnostic NMS)
-  avg_cpu_latency_ms: 204.04
+  architecture: YOLO26m (Exp 7 Model Soup 70% Exp 6 + 30% Exp 7, ONNX 960×960, class-agnostic NMS)
+  avg_cpu_latency_ms: 351.0468833332804
   metrics_own_val:
     sample_count: 120
-    mAP50: 0.841688
-    mAP50_95: 0.558200
-    macro_f1: 0.846697
-    count_mae: 0.500000
+    mAP50: 0.8966248970108794
+    mAP50_95: 0.6741683747779977
+    macro_f1: 0.8899864798437159
+    count_mae: 0.3416666666666667
     per_class:
-      apple: {precision: 0.870968, recall: 0.701299, f1: 0.776978}
-      banana: {precision: 0.901316, recall: 0.765363, f1: 0.827795}
-      pear: {precision: 0.933333, recall: 0.875000, f1: 0.903226}
-      orange: {precision: 0.935484, recall: 0.828571, f1: 0.878788}
+      apple: {precision: 0.95, recall: 0.7402597402597403, f1: 0.8321167883211679}
+      banana: {precision: 0.8823529411764706, recall: 0.8379888268156425, f1: 0.8595988538681948}
+      pear: {precision: 0.8857142857142857, recall: 0.96875, f1: 0.9253731343283582}
+      orange: {precision: 0.9428571428571428, recall: 0.9428571428571428, f1: 0.9428571428571428}
   metrics_organizer_test: null
   limitations:
     - Dense supermarket displays with 100+ small, overlapping fruits may be undercounted.

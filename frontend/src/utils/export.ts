@@ -125,17 +125,429 @@ function drawRoundedRect(
 
 let labelMeasureCtx: CanvasRenderingContext2D | null = null;
 
-export function measureLabelWidth(text: string, fontSize: number): number {
+const LABEL_FONT_FAMILY =
+  "ui-sans-serif, system-ui, -apple-system, sans-serif";
+
+export type DetectionLabelMode = "full" | "compact";
+
+export interface NormalizedBox {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  width: number;
+  height: number;
+  area: number;
+  cx: number;
+  cy: number;
+}
+
+export interface DetectionRenderMetrics {
+  baseScale: number;
+  strokeWidth: number;
+  outerHaloExtra: number;
+  innerHaloExtra: number;
+  fontSize: number;
+  compactFontSize: number;
+  labelHeight: number;
+  compactSize: number;
+  padX: number;
+  compactPadX: number;
+  gap: number;
+  cornerRadius: number;
+}
+
+export interface LabelLeaderLine {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
+export interface PositionedDetectionLabel {
+  idx: number;
+  number: number;
+  det: Detection;
+  box: NormalizedBox;
+  fullText: string;
+  compactText: string;
+  displayText: string;
+  isCompactPill: boolean;
+  pillX: number;
+  pillY: number;
+  pillW: number;
+  pillH: number;
+  leader: LabelLeaderLine | null;
+}
+
+export interface LayoutDetectionLabelsResult {
+  metrics: DetectionRenderMetrics;
+  items: PositionedDetectionLabel[];
+}
+
+export function getDetectionRenderMetrics(
+  imgWidth: number,
+  imgHeight: number,
+): DetectionRenderMetrics {
+  const baseScale =
+    imgWidth > 0 && imgHeight > 0
+      ? Math.max(1, Math.min(imgWidth, imgHeight) / 640)
+      : 1;
+  return {
+    baseScale,
+    strokeWidth: 2.15 * baseScale,
+    outerHaloExtra: 2.2 * baseScale,
+    innerHaloExtra: 1.0 * baseScale,
+    fontSize: Math.round(13 * baseScale),
+    compactFontSize: Math.round(11.5 * baseScale),
+    labelHeight: Math.round(21 * baseScale),
+    compactSize: Math.round(20 * baseScale),
+    padX: Math.round(6 * baseScale),
+    compactPadX: Math.round(5 * baseScale),
+    gap: Math.max(2, Math.round(3 * baseScale)),
+    cornerRadius: 3 * baseScale,
+  };
+}
+
+export function measureLabelWidth(
+  text: string,
+  fontSize: number,
+  fontWeight: number | string = 600,
+): number {
   if (typeof document !== "undefined") {
     if (!labelMeasureCtx) {
       labelMeasureCtx = document.createElement("canvas").getContext("2d");
     }
     if (labelMeasureCtx) {
-      labelMeasureCtx.font = `600 ${fontSize}px ui-sans-serif, system-ui, -apple-system, sans-serif`;
+      labelMeasureCtx.font = `${fontWeight} ${fontSize}px ${LABEL_FONT_FAMILY}`;
       return labelMeasureCtx.measureText(text).width;
     }
   }
   return text.length * fontSize * 0.6;
+}
+
+interface Rect2D {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+function clampCoord(value: number, min: number, max: number): number {
+  if (max <= min) return min;
+  return Math.max(min, Math.min(value, max));
+}
+
+function rectsOverlap(a: Rect2D, b: Rect2D, pad: number): boolean {
+  return (
+    a.x < b.x + b.w + pad &&
+    a.x + a.w + pad > b.x &&
+    a.y < b.y + b.h + pad &&
+    a.y + a.h + pad > b.y
+  );
+}
+
+function overlapArea(a: Rect2D, b: Rect2D, pad: number): number {
+  const xOverlap =
+    Math.min(a.x + a.w + pad, b.x + b.w + pad) - Math.max(a.x, b.x);
+  if (xOverlap <= 0) return 0;
+  const yOverlap =
+    Math.min(a.y + a.h + pad, b.y + b.h + pad) - Math.max(a.y, b.y);
+  if (yOverlap <= 0) return 0;
+  return xOverlap * yOverlap;
+}
+
+function normalizeBox(
+  det: Detection,
+  imgWidth: number,
+  imgHeight: number,
+): NormalizedBox {
+  const [rawX1, rawY1, rawX2, rawY2] = det.bbox_xyxy;
+  const x1 = clampCoord(Math.min(rawX1, rawX2), 0, imgWidth);
+  const y1 = clampCoord(Math.min(rawY1, rawY2), 0, imgHeight);
+  const x2 = clampCoord(Math.max(rawX1, rawX2), 0, imgWidth);
+  const y2 = clampCoord(Math.max(rawY1, rawY2), 0, imgHeight);
+  const width = Math.max(1, x2 - x1);
+  const height = Math.max(1, y2 - y1);
+  return {
+    x1,
+    y1,
+    x2,
+    y2,
+    width,
+    height,
+    area: width * height,
+    cx: x1 + width / 2,
+    cy: y1 + height / 2,
+  };
+}
+
+function computeLeaderLine(
+  pill: Rect2D,
+  box: NormalizedBox,
+  gap: number,
+  baseScale: number,
+  wasShifted: boolean,
+): LabelLeaderLine | null {
+  const dx = Math.max(0, box.x1 - (pill.x + pill.w), pill.x - box.x2);
+  const dy = Math.max(0, box.y1 - (pill.y + pill.h), pill.y - box.y2);
+  const distToBox = Math.hypot(dx, dy);
+
+  const pillCx = pill.x + pill.w / 2;
+  const pillCy = pill.y + pill.h / 2;
+  const corners: Array<[number, number]> = [
+    [box.x1, box.y1],
+    [box.x2, box.y1],
+    [box.x1, box.y2],
+    [box.x2, box.y2],
+  ];
+
+  let bestCorner = corners[0];
+  let bestCornerDist = Infinity;
+  for (const corner of corners) {
+    const d = Math.hypot(corner[0] - pillCx, corner[1] - pillCy);
+    if (d < bestCornerDist) {
+      bestCornerDist = d;
+      bestCorner = corner;
+    }
+  }
+
+  const [cornerX, cornerY] = bestCorner;
+  const anchorX = clampCoord(cornerX, pill.x, pill.x + pill.w);
+  const anchorY = clampCoord(cornerY, pill.y, pill.y + pill.h);
+  const lineLen = Math.hypot(cornerX - anchorX, cornerY - anchorY);
+
+  const displacedThreshold = gap + 2.5 * baseScale;
+  if (
+    distToBox > displacedThreshold ||
+    (wasShifted && lineLen > gap + 4 * baseScale)
+  ) {
+    return {
+      x1: anchorX,
+      y1: anchorY,
+      x2: cornerX,
+      y2: cornerY,
+    };
+  }
+  return null;
+}
+
+export function layoutDetectionLabels(
+  detections: Detection[],
+  imgWidth: number,
+  imgHeight: number,
+  options?: {
+    labelMode?: DetectionLabelMode;
+    measureText?: (
+      text: string,
+      fontSize: number,
+      fontWeight?: number | string,
+    ) => number;
+  },
+): LayoutDetectionLabelsResult {
+  const labelMode: DetectionLabelMode = options?.labelMode ?? "full";
+  const measure = options?.measureText ?? measureLabelWidth;
+  const metrics = getDetectionRenderMetrics(imgWidth, imgHeight);
+  const {
+    baseScale,
+    fontSize,
+    compactFontSize,
+    labelHeight,
+    compactSize,
+    padX,
+    compactPadX,
+    gap,
+  } = metrics;
+
+  const collisionPad = Math.max(2, Math.round(2 * baseScale));
+  const innerPad = Math.max(3, Math.round(4 * baseScale));
+  const placed: Rect2D[] = [];
+  const items: PositionedDetectionLabel[] = [];
+
+  for (let idx = 0; idx < detections.length; idx += 1) {
+    const det = detections[idx];
+    const number = idx + 1;
+    const box = normalizeBox(det, imgWidth, imgHeight);
+    const meta = FRUIT_META[det.class_name] ?? FRUIT_META.apple;
+    const fullText = `#${number} ${meta.labelRu} ${(det.confidence * 100).toFixed(0)}%`;
+    const compactText = `#${number}`;
+    const isCompactPill = labelMode === "compact";
+    const displayText = isCompactPill ? compactText : fullText;
+
+    const pillH = isCompactPill ? compactSize : labelHeight;
+    const rawPillW = isCompactPill
+      ? Math.max(
+          compactSize,
+          Math.ceil(measure(compactText, compactFontSize, 700)) +
+            compactPadX * 2,
+        )
+      : Math.max(
+          Math.round(52 * baseScale),
+          Math.ceil(measure(fullText, fontSize, 600)) + padX * 2,
+        );
+    const pillW = imgWidth > 0 ? Math.min(rawPillW, imgWidth) : rawPillW;
+    const maxX = Math.max(0, imgWidth - pillW);
+    const maxY = Math.max(0, imgHeight - pillH);
+
+    interface Candidate {
+      rect: Rect2D;
+      wasShifted: boolean;
+    }
+
+    const candidates: Candidate[] = [];
+    const pushCandidate = (
+      x: number,
+      y: number,
+      wasShifted: boolean,
+    ): void => {
+      const clampedX = clampCoord(x, 0, maxX);
+      const clampedY = clampCoord(y, 0, maxY);
+      const alreadyQueued = candidates.some(
+        (c) =>
+          Math.abs(c.rect.x - clampedX) < 1 &&
+          Math.abs(c.rect.y - clampedY) < 1,
+      );
+      if (!alreadyQueued) {
+        candidates.push({
+          rect: { x: clampedX, y: clampedY, w: pillW, h: pillH },
+          wasShifted,
+        });
+      }
+    };
+
+    const topOutY = box.y1 - pillH - gap;
+    const topInY = box.y1 + innerPad;
+    const bottomOutY = box.y2 + gap;
+    const bottomInY = box.y2 - pillH - innerPad;
+
+    // 1. Top-left outside
+    if (topOutY >= 0) {
+      pushCandidate(box.x1, topOutY, false);
+    }
+    // 2. Top-left inside
+    pushCandidate(box.x1 + innerPad, topInY, false);
+
+    // 3. Top-right (outside, then inside)
+    if (topOutY >= 0) {
+      pushCandidate(box.x2 - pillW, topOutY, false);
+    }
+    pushCandidate(box.x2 - pillW - innerPad, topInY, false);
+
+    // 4. Bottom-left (outside, then inside)
+    if (bottomOutY + pillH <= imgHeight) {
+      pushCandidate(box.x1, bottomOutY, false);
+    }
+    pushCandidate(box.x1 + innerPad, bottomInY, false);
+
+    // 5. Bottom-right (outside, then inside)
+    if (bottomOutY + pillH <= imgHeight) {
+      pushCandidate(box.x2 - pillW, bottomOutY, false);
+    }
+    pushCandidate(box.x2 - pillW - innerPad, bottomInY, false);
+
+    // 6. Vertical shift along left edge, then right edge, keeping inside frame
+    const stepY = pillH + collisionPad;
+    const anchorBaseY = topOutY >= 0 ? topOutY : clampCoord(topInY, 0, maxY);
+    const shiftColumns = [
+      clampCoord(box.x1, 0, maxX),
+      clampCoord(box.x2 - pillW, 0, maxX),
+    ];
+
+    for (const colX of shiftColumns) {
+      for (let step = 1; step <= 14; step += 1) {
+        const upY = anchorBaseY - step * stepY;
+        if (upY >= 0 && upY <= maxY) {
+          pushCandidate(colX, upY, true);
+        }
+        const downY = anchorBaseY + step * stepY;
+        if (downY >= 0 && downY <= maxY) {
+          pushCandidate(colX, downY, true);
+        }
+      }
+    }
+
+    let chosen: Candidate | null = null;
+    for (const cand of candidates) {
+      const collides = placed.some((p) =>
+        rectsOverlap(cand.rect, p, collisionPad),
+      );
+      if (!collides) {
+        chosen = cand;
+        break;
+      }
+    }
+
+    if (!chosen) {
+      // Fallback: minimum overlap area, breaking ties by proximity to box top-left
+      let bestScore = Infinity;
+      for (const cand of candidates) {
+        let totalOverlap = 0;
+        for (const p of placed) {
+          totalOverlap += overlapArea(cand.rect, p, collisionPad);
+        }
+        const distPenalty =
+          Math.hypot(cand.rect.x - box.x1, cand.rect.y - anchorBaseY) * 0.25;
+        const score = totalOverlap * 10 + distPenalty;
+        if (score < bestScore) {
+          bestScore = score;
+          chosen = cand;
+        }
+      }
+    }
+
+    const finalRect = chosen?.rect ?? {
+      x: clampCoord(box.x1, 0, maxX),
+      y: clampCoord(topInY, 0, maxY),
+      w: pillW,
+      h: pillH,
+    };
+    const wasShifted = chosen?.wasShifted ?? false;
+    placed.push(finalRect);
+
+    const leader = computeLeaderLine(
+      finalRect,
+      box,
+      gap,
+      baseScale,
+      wasShifted,
+    );
+
+    items.push({
+      idx,
+      number,
+      det,
+      box,
+      fullText,
+      compactText,
+      displayText,
+      isCompactPill,
+      pillX: finalRect.x,
+      pillY: finalRect.y,
+      pillW: finalRect.w,
+      pillH: finalRect.h,
+      leader,
+    });
+  }
+
+  return { metrics, items };
+}
+
+export function getExpandedActivePillRect(
+  item: PositionedDetectionLabel,
+  metrics: DetectionRenderMetrics,
+  imgWidth: number,
+  imgHeight: number,
+): { x: number; y: number; w: number; h: number } {
+  const { baseScale, fontSize, labelHeight, padX } = metrics;
+  const rawW = Math.max(
+    Math.round(52 * baseScale),
+    Math.ceil(measureLabelWidth(item.fullText, fontSize, 600)) + padX * 2,
+  );
+  const w = imgWidth > 0 ? Math.min(rawW, imgWidth) : rawW;
+  const h = labelHeight;
+  const x = clampCoord(item.pillX, 0, Math.max(0, imgWidth - w));
+  const y = clampCoord(item.pillY, 0, Math.max(0, imgHeight - h));
+  return { x, y, w, h };
 }
 
 export async function downloadAnnotatedPng(
@@ -144,6 +556,9 @@ export async function downloadAnnotatedPng(
   imageWidth: number,
   imageHeight: number,
   filename: string,
+  options?: {
+    labelMode?: DetectionLabelMode;
+  },
 ): Promise<void> {
   const img = await loadImageElement(imageSrc);
   const width = imageWidth > 0 ? imageWidth : img.naturalWidth;
@@ -159,48 +574,125 @@ export async function downloadAnnotatedPng(
 
   ctx.drawImage(img, 0, 0, width, height);
 
-  const baseScale = Math.max(1, Math.min(width, height) / 640);
-  const lineWidth = Math.max(2, 2.25 * baseScale);
-  const fontSize = Math.round(13 * baseScale);
-  const labelHeight = Math.round(21 * baseScale);
-  const padX = Math.round(6 * baseScale);
+  const labelMode = options?.labelMode ?? "full";
+  const { metrics, items } = layoutDetectionLabels(detections, width, height, {
+    labelMode,
+    measureText: (text, fontSize, fontWeight = 600) => {
+      ctx.font = `${fontWeight} ${fontSize}px ${LABEL_FONT_FAMILY}`;
+      return ctx.measureText(text).width;
+    },
+  });
 
-  ctx.font = `600 ${fontSize}px ui-sans-serif, system-ui, -apple-system, sans-serif`;
-  ctx.textBaseline = "middle";
+  const {
+    baseScale,
+    strokeWidth,
+    outerHaloExtra,
+    innerHaloExtra,
+    fontSize,
+    compactFontSize,
+    padX,
+    cornerRadius,
+  } = metrics;
 
-  for (const det of detections) {
-    const [rawX1, rawY1, rawX2, rawY2] = det.bbox_xyxy;
-    const x1 = Math.max(0, Math.min(rawX1, rawX2));
-    const y1 = Math.max(0, Math.min(rawY1, rawY2));
-    const x2 = Math.min(width, Math.max(rawX1, rawX2));
-    const y2 = Math.min(height, Math.max(rawY1, rawY2));
-    const boxW = Math.max(1, x2 - x1);
-    const boxH = Math.max(1, y2 - y1);
+  // Layer 1: all bounding boxes (largest area first so small boxes stay clear on top)
+  const boxesByAreaDesc = [...items].sort((a, b) => b.box.area - a.box.area);
+  for (const item of boxesByAreaDesc) {
+    const meta = FRUIT_META[item.det.class_name] ?? FRUIT_META.apple;
+    const { x1, y1, width: boxW, height: boxH } = item.box;
 
-    const meta = FRUIT_META[det.class_name] ?? FRUIT_META.apple;
-    const labelText = `${meta.labelRu} ${(det.confidence * 100).toFixed(0)}%`;
-    const textWidth = ctx.measureText(labelText).width;
-    const pillW = Math.max(48 * baseScale, textWidth + padX * 2);
-    const touchesTop = y1 < labelHeight + 3 * baseScale;
-    const pillX = touchesTop
-      ? Math.max(0, Math.min(x1 + 3 * baseScale, width - pillW))
-      : Math.max(0, Math.min(x1, width - pillW));
-    const pillY = touchesTop
-      ? Math.min(height - labelHeight, y1 + 3 * baseScale)
-      : y1 - labelHeight - 2 * baseScale;
-
-    ctx.lineWidth = lineWidth;
-    ctx.strokeStyle = meta.stroke;
-    drawRoundedRect(ctx, x1, y1, boxW, boxH, 3 * baseScale);
+    // Outer dark halo
+    ctx.lineWidth = strokeWidth + outerHaloExtra;
+    ctx.strokeStyle = "rgba(15, 17, 21, 0.52)";
+    drawRoundedRect(ctx, x1, y1, boxW, boxH, cornerRadius);
     ctx.stroke();
 
+    // Inner light halo
+    ctx.lineWidth = strokeWidth + innerHaloExtra;
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.78)";
+    drawRoundedRect(ctx, x1, y1, boxW, boxH, cornerRadius);
+    ctx.stroke();
+
+    // Primary colored box border
+    ctx.lineWidth = strokeWidth;
+    ctx.strokeStyle = meta.stroke;
+    drawRoundedRect(ctx, x1, y1, boxW, boxH, cornerRadius);
+    ctx.stroke();
+  }
+
+  // Layer 2a: leader lines for displaced labels
+  ctx.lineCap = "round";
+  for (const item of items) {
+    if (!item.leader) continue;
+    const meta = FRUIT_META[item.det.class_name] ?? FRUIT_META.apple;
+    const { x1, y1, x2, y2 } = item.leader;
+
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.lineWidth = 2.8 * baseScale;
+    ctx.strokeStyle = "rgba(15, 17, 21, 0.52)";
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.lineWidth = 1.4 * baseScale;
+    ctx.strokeStyle = meta.stroke;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(x2, y2, 2.3 * baseScale, 0, Math.PI * 2);
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(x2, y2, 1.5 * baseScale, 0, Math.PI * 2);
+    ctx.fillStyle = meta.stroke;
+    ctx.fill();
+  }
+
+  // Layer 2b: all label pills / compact badges on top of boxes
+  ctx.textBaseline = "middle";
+  for (const item of items) {
+    const meta = FRUIT_META[item.det.class_name] ?? FRUIT_META.apple;
+    const pillRadius = item.isCompactPill ? item.pillH / 2 : cornerRadius;
+
     ctx.fillStyle = meta.labelBg;
-    drawRoundedRect(ctx, pillX, pillY, pillW, labelHeight, 3 * baseScale);
+    drawRoundedRect(
+      ctx,
+      item.pillX,
+      item.pillY,
+      item.pillW,
+      item.pillH,
+      pillRadius,
+    );
     ctx.fill();
 
+    ctx.lineWidth = (item.isCompactPill ? 1.25 : 0.9) * baseScale;
+    ctx.strokeStyle = item.isCompactPill
+      ? "rgba(255, 255, 255, 0.92)"
+      : "rgba(15, 17, 21, 0.35)";
+    ctx.stroke();
+
     ctx.fillStyle = meta.text;
-    ctx.fillText(labelText, pillX + padX, pillY + labelHeight / 2);
+    if (item.isCompactPill) {
+      ctx.font = `700 ${compactFontSize}px ${LABEL_FONT_FAMILY}`;
+      ctx.textAlign = "center";
+      ctx.fillText(
+        item.displayText,
+        item.pillX + item.pillW / 2,
+        item.pillY + item.pillH / 2 + 0.5 * baseScale,
+      );
+    } else {
+      ctx.font = `600 ${fontSize}px ${LABEL_FONT_FAMILY}`;
+      ctx.textAlign = "left";
+      ctx.fillText(
+        item.displayText,
+        item.pillX + padX,
+        item.pillY + item.pillH / 2,
+      );
+    }
   }
+  ctx.textAlign = "left";
 
   const blob = await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob((out) => {

@@ -4,6 +4,7 @@ import {
   FileJson,
   FileSpreadsheet,
   ImageDown,
+  Pin,
   RotateCcw,
   X,
 } from "lucide-react";
@@ -16,6 +17,7 @@ import type {
   PredictResponse,
 } from "../types";
 import {
+  type DetectionLabelMode,
   downloadAnnotatedPng,
   downloadCsvReport,
   downloadJsonReport,
@@ -32,9 +34,29 @@ interface StatsAndDisplayPlanProps {
   onResetDisplayTargets: () => void;
   hoveredIndex: number | null;
   onHoverIndex: (index: number | null) => void;
+  pinnedIndex?: number | null;
+  onPinIndex?: (index: number | null) => void;
+  labelMode?: DetectionLabelMode;
   selectedClass: FruitClass | null;
   onToggleClassFilter: (cls: FruitClass) => void;
 }
+
+const DISPLAY_PLAN_PRESETS: Array<{
+  id: string;
+  label: string;
+  targets: DisplayTargets;
+}> = [
+  {
+    id: "coffee-point",
+    label: "Кофе-поинт",
+    targets: { apple: 8, banana: 10, pear: 6, orange: 6 },
+  },
+  {
+    id: "basket-intake",
+    label: "Приёмка корзины",
+    targets: { apple: 15, banana: 18, pear: 12, orange: 12 },
+  },
+];
 
 export function StatsAndDisplayPlan({
   result,
@@ -47,11 +69,20 @@ export function StatsAndDisplayPlan({
   onResetDisplayTargets,
   hoveredIndex,
   onHoverIndex,
+  pinnedIndex = null,
+  onPinIndex,
+  labelMode = "full",
   selectedClass,
   onToggleClassFilter,
 }: StatsAndDisplayPlanProps) {
   const [pngError, setPngError] = useState<string | null>(null);
   const safeFilename = filename ?? "scene.jpg";
+
+  const applyPreset = (targets: DisplayTargets) => {
+    for (const cls of FRUIT_CLASSES) {
+      onChangeDisplayTarget(cls, targets[cls]);
+    }
+  };
 
   const totalDeficit = FRUIT_CLASSES.reduce((sum, cls) => {
     const actual = result?.counts[cls] ?? 0;
@@ -69,6 +100,7 @@ export function StatsAndDisplayPlan({
         result.image_width,
         result.image_height,
         safeFilename,
+        { labelMode },
       );
     } catch (err) {
       setPngError(
@@ -229,6 +261,37 @@ export function StatsAndDisplayPlan({
           </div>
         </div>
 
+        <div className="mb-2 flex flex-wrap items-center gap-1.5">
+          <span className="text-[10px] font-medium text-stone-500 dark:text-stone-400">
+            Пресеты:
+          </span>
+          {DISPLAY_PLAN_PRESETS.map((preset) => {
+            const isActive = FRUIT_CLASSES.every(
+              (cls) => (displayTargets[cls] ?? 0) === preset.targets[cls],
+            );
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                aria-pressed={isActive}
+                onClick={() => applyPreset(preset.targets)}
+                title={`${preset.label}: Яблоки ${preset.targets.apple}, Бананы ${preset.targets.banana}, Груши ${preset.targets.pear}, Апельсины ${preset.targets.orange}`}
+                className={`inline-flex h-6 items-center gap-1 rounded-md border px-2 text-[10px] font-medium transition ${
+                  isActive
+                    ? "border-stone-900 bg-stone-900 text-white dark:border-stone-200 dark:bg-stone-100 dark:text-stone-900"
+                    : "border-stone-200 bg-stone-50 text-stone-700 hover:border-stone-300 hover:bg-stone-100 dark:border-stone-800 dark:bg-[#171A21] dark:text-stone-300 dark:hover:border-stone-700 dark:hover:bg-[#222733]"
+                }`}
+              >
+                <span>{preset.label}</span>
+                <span className="font-mono text-[9px] opacity-75">
+                  {preset.targets.apple}/{preset.targets.banana}/
+                  {preset.targets.pear}/{preset.targets.orange}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
         <div
           tabIndex={0}
           role="region"
@@ -370,22 +433,35 @@ export function StatsAndDisplayPlan({
               {selectedClass ? ` из ${result.detections.length}` : ""})
             </span>
             <span className="text-[11px] text-stone-500 dark:text-stone-400">
-              Наведите для подсветки
+              {onPinIndex
+                ? "Наведите или нажмите для фиксации"
+                : "Наведите для подсветки"}
             </span>
           </div>
           <div className="max-h-44 space-y-1 overflow-y-auto pr-1">
             {indexedDetections.map(({ det, idx }) => {
               const meta = FRUIT_META[det.class_name] ?? FRUIT_META.apple;
               const isHovered = hoveredIndex === idx;
+              const isPinned = pinnedIndex === idx;
+              const isHighlighted = isHovered || isPinned;
               return (
-                <div
+                <button
                   key={`${det.class_id}-${idx}`}
+                  type="button"
+                  aria-pressed={isPinned}
                   onMouseEnter={() => onHoverIndex(idx)}
                   onMouseLeave={() => onHoverIndex(null)}
-                  className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs transition ${
-                    isHovered
-                      ? "border-stone-400 bg-stone-100 dark:border-stone-600 dark:bg-[#222733]"
-                      : "border-stone-200 bg-white hover:border-stone-300 hover:bg-stone-50 dark:border-stone-800 dark:bg-[#12151B] dark:hover:border-stone-700 dark:hover:bg-[#1B1F28]"
+                  onFocus={() => onHoverIndex(idx)}
+                  onBlur={() => onHoverIndex(null)}
+                  onClick={() =>
+                    onPinIndex?.(isPinned ? null : idx)
+                  }
+                  className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left text-xs transition focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-stone-900 dark:focus-visible:outline-stone-200 ${
+                    isPinned
+                      ? "border-stone-900 bg-stone-100 ring-1 ring-stone-900/15 dark:border-stone-300 dark:bg-[#222733] dark:ring-stone-300/20"
+                      : isHighlighted
+                        ? "border-stone-400 bg-stone-100 dark:border-stone-600 dark:bg-[#222733]"
+                        : "border-stone-200 bg-white hover:border-stone-300 hover:bg-stone-50 dark:border-stone-800 dark:bg-[#12151B] dark:hover:border-stone-700 dark:hover:bg-[#1B1F28]"
                   }`}
                 >
                   <div className="flex min-w-0 items-center gap-2">
@@ -394,11 +470,17 @@ export function StatsAndDisplayPlan({
                       style={{ backgroundColor: meta.stroke }}
                     />
                     <span className="truncate font-medium text-stone-800 dark:text-stone-200">
-                      <span className="font-mono text-stone-400 tabular-nums dark:text-stone-500">
+                      <span className="font-mono text-stone-500 tabular-nums dark:text-stone-400">
                         #{idx + 1}
                       </span>{" "}
                       {meta.labelRu}
                     </span>
+                    {isPinned && (
+                      <Pin
+                        className="h-3 w-3 shrink-0 text-stone-600 dark:text-stone-300"
+                        aria-label="Закреплён"
+                      />
+                    )}
                   </div>
                   <div className="flex shrink-0 items-center gap-2 font-mono text-[11px] tabular-nums">
                     <span className="text-stone-400 dark:text-stone-500">
@@ -408,7 +490,7 @@ export function StatsAndDisplayPlan({
                       {(det.confidence * 100).toFixed(1)}%
                     </span>
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>

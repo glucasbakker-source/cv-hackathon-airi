@@ -1,0 +1,613 @@
+{
+  "protected_paths_verified": {
+    "data/own_val": 240,
+    "data/empty_holdout_100": 200,
+    "data/ood_sanity": 15,
+    "models/best.onnx": "3044316db50ea11e262681df1020222d59e59dc8822118d7c432937724c07a62",
+    "models/exp3_best.onnx": "bde5d8dc82fcebe5164bb0a9edfd7a6d89a78c323e6256fdf61d3478ca70d42a",
+    "models/exp4_best.onnx": "3044316db50ea11e262681df1020222d59e59dc8822118d7c432937724c07a62",
+    "runs/train-pipeline/exp3-5dmuaxh6/champion/weights/best.pt": "2de8f243ce788e12296daa49147c2b18c3beb49429a2c6157415896885d8cc84"
+  },
+  "empty_ood_files": [
+    "photo_1_2026-12-05_10-42-25.jpg",
+    "photo_2_2026-12-05_10-42-25.jpg",
+    "photo_2_2026-12-05_11-23-31.jpg",
+    "photo_3_2026-12-05_10-42-25.jpg",
+    "photo_3_2026-12-05_11-23-31.jpg",
+    "photo_4_2026-12-05_10-42-26.jpg",
+    "photo_4_2026-12-05_11-23-31.jpg",
+    "photo_5_2026-12-05_10-42-26.jpg",
+    "photo_5_2026-12-05_11-23-31.jpg"
+  ],
+  "positive_ood_files": [
+    "photo_10_2026-12-05_10-42-26.jpg",
+    "photo_1_2026-12-05_11-23-31.jpg",
+    "photo_6_2026-12-05_10-42-26.jpg",
+    "photo_7_2026-12-05_10-42-26.jpg",
+    "photo_8_2026-12-05_10-42-26.jpg",
+    "photo_9_2026-12-05_10-42-26.jpg"
+  ],
+  "white_cap_image": "va_pos_IMG_1617.jpg",
+  "white_cap_xyxy": [
+    850,
+    444,
+    951,
+    536
+  ],
+  "juice_image": "photo_4_2026-12-05_11-23-31.jpg",
+  "models": {
+    "exp3": {
+      "conf": 0.34,
+      "model_sha256": "bde5d8dc82fcebe5164bb0a9edfd7a6d89a78c323e6256fdf61d3478ca70d42a",
+      "map50": 0.8416876436097216,
+      "map50_95": 0.5581995906587425,
+      "macro_f1": 0.8466966661098034,
+      "f1": {
+        "apple": 0.7769784172661871,
+        "banana": 0.8277945619335347,
+        "pear": 0.9032258064516129,
+        "orange": 0.8787878787878788
+      },
+      "count_mae": 0.5,
+      "empty_val_fp": 3,
+      "empty_val_images_with_fp": 3,
+      "empty_holdout": {
+        "detections": 9,
+        "frames_with_detections": 8,
+        "per_class": {
+          "apple": 2,
+          "banana": 0,
+          "pear": 1,
+          "orange": 6
+        }
+      },
+      "empty_ood": {
+        "detections": 12,
+        "frames_with_detections": 7,
+        "per_class": {
+          "apple": 1,
+          "banana": 3,
+          "pear": 0,
+          "orange": 8
+        }
+      },
+      "juice": {
+        "total": 0,
+        "apple": 0,
+        "banana": 0,
+        "pear": 0,
+        "orange": 0
+      },
+      "positive_ood": {
+        "detections": 32,
+        "frames_with_detections": 6,
+        "per_class": {
+          "apple": 5,
+          "banana": 13,
+          "pear": 6,
+          "orange": 8
+        }
+      },
+      "ood_frames": {
+        "photo_10_2026-12-05_10-42-26.jpg": {
+          "total": 2,
+          "apple": 0,
+          "banana": 0,
+          "pear": 1,
+          "orange": 1
+        },
+        "photo_1_2026-12-05_10-42-25.jpg": {
+          "total": 3,
+          "apple": 0,
+          "banana": 1,
+          "pear": 0,
+          "orange": 2
+        },
+        "photo_1_2026-12-05_11-23-31.jpg": {
+          "total": 4,
+          "apple": 1,
+          "banana": 2,
+          "pear": 0,
+          "orange": 1
+        },
+        "photo_2_2026-12-05_10-42-25.jpg": {
+          "total": 1,
+          "apple": 0,
+          "banana": 1,
+          "pear": 0,
+          "orange": 0
+        },
+        "photo_2_2026-12-05_11-23-31.jpg": {
+          "total": 1,
+          "apple": 0,
+          "banana": 0,
+          "pear": 0,
+          "orange": 1
+        },
+        "photo_3_2026-12-05_10-42-25.jpg": {
+          "total": 0,
+          "apple": 0,
+          "banana": 0,
+          "pear": 0,
+          "orange": 0
+        },
+        "photo_3_2026-12-05_11-23-31.jpg": {
+          "total": 1,
+          "apple": 0,
+          "banana": 0,
+          "pear": 0,
+          "orange": 1
+        },
+        "photo_4_2026-12-05_10-42-26.jpg": {
+          "total": 1,
+          "apple": 1,
+          "banana": 0,
+          "pear": 0,
+          "orange": 0
+        },
+        "photo_4_2026-12-05_11-23-31.jpg": {
+          "total": 0,
+          "apple": 0,
+          "banana": 0,
+          "pear": 0,
+          "orange": 0
+        },
+        "photo_5_2026-12-05_10-42-26.jpg": {
+          "total": 4,
+          "apple": 0,
+          "banana": 0,
+          "pear": 0,
+          "orange": 4
+        },
+        "photo_5_2026-12-05_11-23-31.jpg": {
+          "total": 1,
+          "apple": 0,
+          "banana": 1,
+          "pear": 0,
+          "orange": 0
+        },
+        "photo_6_2026-12-05_10-42-26.jpg": {
+          "total": 8,
+          "apple": 1,
+          "banana": 3,
+          "pear": 2,
+          "orange": 2
+        },
+        "photo_7_2026-12-05_10-42-26.jpg": {
+          "total": 8,
+          "apple": 1,
+          "banana": 3,
+          "pear": 2,
+          "orange": 2
+        },
+        "photo_8_2026-12-05_10-42-26.jpg": {
+          "total": 5,
+          "apple": 1,
+          "banana": 3,
+          "pear": 0,
+          "orange": 1
+        },
+        "photo_9_2026-12-05_10-42-26.jpg": {
+          "total": 5,
+          "apple": 1,
+          "banana": 2,
+          "pear": 1,
+          "orange": 1
+        }
+      },
+      "white_cap": {
+        "cap_fp": 1,
+        "apple_peak": 0.6375327110290527,
+        "matched_bananas": 6,
+        "labeled_bananas": 6,
+        "candidates": [
+          {
+            "class": "apple",
+            "conf": 0.6375327110290527,
+            "xyxy": [
+              851.7985229492188,
+              447.4681091308594,
+              947.880859375,
+              537.7825927734375
+            ],
+            "cap_iou": 0.8988800644874573,
+            "false_detection": true
+          }
+        ]
+      },
+      "cpu_latency": {
+        "mean_ms": 216.7167333313652,
+        "images": 30,
+        "warmups": 2,
+        "includes_decode": false
+      },
+      "sources": {
+        "validation": "exp3_recheck_for_exp4",
+        "holdout_batch": "exp3_empty_holdout_100",
+        "ood_batch": "exp3_ood_sanity"
+      }
+    },
+    "exp4": {
+      "conf": 0.12,
+      "model_sha256": "3044316db50ea11e262681df1020222d59e59dc8822118d7c432937724c07a62",
+      "map50": 0.87066037679949,
+      "map50_95": 0.6418598406079699,
+      "macro_f1": 0.854051504051504,
+      "f1": {
+        "apple": 0.7878787878787878,
+        "banana": 0.8461538461538461,
+        "pear": 0.9206349206349206,
+        "orange": 0.8615384615384616
+      },
+      "count_mae": 0.48333333333333334,
+      "empty_val_fp": 2,
+      "empty_val_images_with_fp": 2,
+      "empty_holdout": {
+        "detections": 6,
+        "frames_with_detections": 5,
+        "per_class": {
+          "apple": 1,
+          "banana": 3,
+          "pear": 1,
+          "orange": 1
+        }
+      },
+      "empty_ood": {
+        "detections": 1,
+        "frames_with_detections": 1,
+        "per_class": {
+          "apple": 1,
+          "banana": 0,
+          "pear": 0,
+          "orange": 0
+        }
+      },
+      "juice": {
+        "total": 1,
+        "apple": 1,
+        "banana": 0,
+        "pear": 0,
+        "orange": 0
+      },
+      "positive_ood": {
+        "detections": 36,
+        "frames_with_detections": 6,
+        "per_class": {
+          "apple": 6,
+          "banana": 16,
+          "pear": 6,
+          "orange": 8
+        }
+      },
+      "ood_frames": {
+        "photo_10_2026-12-05_10-42-26.jpg": {
+          "total": 2,
+          "apple": 0,
+          "banana": 0,
+          "pear": 1,
+          "orange": 1
+        },
+        "photo_1_2026-12-05_10-42-25.jpg": {
+          "total": 0,
+          "apple": 0,
+          "banana": 0,
+          "pear": 0,
+          "orange": 0
+        },
+        "photo_1_2026-12-05_11-23-31.jpg": {
+          "total": 4,
+          "apple": 1,
+          "banana": 2,
+          "pear": 0,
+          "orange": 1
+        },
+        "photo_2_2026-12-05_10-42-25.jpg": {
+          "total": 0,
+          "apple": 0,
+          "banana": 0,
+          "pear": 0,
+          "orange": 0
+        },
+        "photo_2_2026-12-05_11-23-31.jpg": {
+          "total": 0,
+          "apple": 0,
+          "banana": 0,
+          "pear": 0,
+          "orange": 0
+        },
+        "photo_3_2026-12-05_10-42-25.jpg": {
+          "total": 0,
+          "apple": 0,
+          "banana": 0,
+          "pear": 0,
+          "orange": 0
+        },
+        "photo_3_2026-12-05_11-23-31.jpg": {
+          "total": 0,
+          "apple": 0,
+          "banana": 0,
+          "pear": 0,
+          "orange": 0
+        },
+        "photo_4_2026-12-05_10-42-26.jpg": {
+          "total": 0,
+          "apple": 0,
+          "banana": 0,
+          "pear": 0,
+          "orange": 0
+        },
+        "photo_4_2026-12-05_11-23-31.jpg": {
+          "total": 1,
+          "apple": 1,
+          "banana": 0,
+          "pear": 0,
+          "orange": 0
+        },
+        "photo_5_2026-12-05_10-42-26.jpg": {
+          "total": 0,
+          "apple": 0,
+          "banana": 0,
+          "pear": 0,
+          "orange": 0
+        },
+        "photo_5_2026-12-05_11-23-31.jpg": {
+          "total": 0,
+          "apple": 0,
+          "banana": 0,
+          "pear": 0,
+          "orange": 0
+        },
+        "photo_6_2026-12-05_10-42-26.jpg": {
+          "total": 10,
+          "apple": 1,
+          "banana": 5,
+          "pear": 2,
+          "orange": 2
+        },
+        "photo_7_2026-12-05_10-42-26.jpg": {
+          "total": 9,
+          "apple": 1,
+          "banana": 4,
+          "pear": 2,
+          "orange": 2
+        },
+        "photo_8_2026-12-05_10-42-26.jpg": {
+          "total": 6,
+          "apple": 2,
+          "banana": 3,
+          "pear": 0,
+          "orange": 1
+        },
+        "photo_9_2026-12-05_10-42-26.jpg": {
+          "total": 5,
+          "apple": 1,
+          "banana": 2,
+          "pear": 1,
+          "orange": 1
+        }
+      },
+      "white_cap": {
+        "cap_fp": 0,
+        "apple_peak": 0.008610278367996216,
+        "matched_bananas": 5,
+        "labeled_bananas": 6,
+        "candidates": [
+          {
+            "class": "apple",
+            "conf": 0.008610278367996216,
+            "xyxy": [
+              852.8026123046875,
+              446.195556640625,
+              947.3984375,
+              533.0291748046875
+            ],
+            "cap_iou": 0.8839967250823975,
+            "false_detection": false
+          }
+        ]
+      },
+      "cpu_latency": {
+        "mean_ms": 215.06379000105275,
+        "images": 30,
+        "warmups": 2,
+        "includes_decode": false
+      },
+      "sources": {
+        "validation": "exp4",
+        "holdout_batch": "exp4_frozen_empty_holdout_100",
+        "ood_batch": "batch-nx0i0t0m"
+      }
+    },
+    "exp5": {
+      "conf": 0.13,
+      "model_sha256": "05614d191c5c46e691f86f51dc86cd1921bf1d81fbb002383baf3631bff7efc9",
+      "map50": 0.8682112334188544,
+      "map50_95": 0.6423903346249914,
+      "macro_f1": 0.831257183477466,
+      "f1": {
+        "apple": 0.7969924812030075,
+        "banana": 0.7976539589442815,
+        "pear": 0.8732394366197183,
+        "orange": 0.8571428571428571
+      },
+      "count_mae": 0.525,
+      "empty_val_fp": 8,
+      "empty_val_images_with_fp": 7,
+      "empty_holdout": {
+        "detections": 6,
+        "frames_with_detections": 6,
+        "per_class": {
+          "apple": 0,
+          "banana": 0,
+          "pear": 0,
+          "orange": 6
+        }
+      },
+      "empty_ood": {
+        "detections": 0,
+        "frames_with_detections": 0,
+        "per_class": {
+          "apple": 0,
+          "banana": 0,
+          "pear": 0,
+          "orange": 0
+        }
+      },
+      "juice": {
+        "total": 0,
+        "apple": 0,
+        "banana": 0,
+        "pear": 0,
+        "orange": 0
+      },
+      "positive_ood": {
+        "detections": 37,
+        "frames_with_detections": 6,
+        "per_class": {
+          "apple": 4,
+          "banana": 17,
+          "pear": 7,
+          "orange": 9
+        }
+      },
+      "ood_frames": {
+        "photo_10_2026-12-05_10-42-26.jpg": {
+          "total": 2,
+          "apple": 0,
+          "banana": 0,
+          "pear": 1,
+          "orange": 1
+        },
+        "photo_1_2026-12-05_10-42-25.jpg": {
+          "total": 0,
+          "apple": 0,
+          "banana": 0,
+          "pear": 0,
+          "orange": 0
+        },
+        "photo_1_2026-12-05_11-23-31.jpg": {
+          "total": 3,
+          "apple": 0,
+          "banana": 2,
+          "pear": 0,
+          "orange": 1
+        },
+        "photo_2_2026-12-05_10-42-25.jpg": {
+          "total": 0,
+          "apple": 0,
+          "banana": 0,
+          "pear": 0,
+          "orange": 0
+        },
+        "photo_2_2026-12-05_11-23-31.jpg": {
+          "total": 0,
+          "apple": 0,
+          "banana": 0,
+          "pear": 0,
+          "orange": 0
+        },
+        "photo_3_2026-12-05_10-42-25.jpg": {
+          "total": 0,
+          "apple": 0,
+          "banana": 0,
+          "pear": 0,
+          "orange": 0
+        },
+        "photo_3_2026-12-05_11-23-31.jpg": {
+          "total": 0,
+          "apple": 0,
+          "banana": 0,
+          "pear": 0,
+          "orange": 0
+        },
+        "photo_4_2026-12-05_10-42-26.jpg": {
+          "total": 0,
+          "apple": 0,
+          "banana": 0,
+          "pear": 0,
+          "orange": 0
+        },
+        "photo_4_2026-12-05_11-23-31.jpg": {
+          "total": 0,
+          "apple": 0,
+          "banana": 0,
+          "pear": 0,
+          "orange": 0
+        },
+        "photo_5_2026-12-05_10-42-26.jpg": {
+          "total": 0,
+          "apple": 0,
+          "banana": 0,
+          "pear": 0,
+          "orange": 0
+        },
+        "photo_5_2026-12-05_11-23-31.jpg": {
+          "total": 0,
+          "apple": 0,
+          "banana": 0,
+          "pear": 0,
+          "orange": 0
+        },
+        "photo_6_2026-12-05_10-42-26.jpg": {
+          "total": 11,
+          "apple": 0,
+          "banana": 7,
+          "pear": 2,
+          "orange": 2
+        },
+        "photo_7_2026-12-05_10-42-26.jpg": {
+          "total": 9,
+          "apple": 2,
+          "banana": 2,
+          "pear": 2,
+          "orange": 3
+        },
+        "photo_8_2026-12-05_10-42-26.jpg": {
+          "total": 7,
+          "apple": 1,
+          "banana": 4,
+          "pear": 1,
+          "orange": 1
+        },
+        "photo_9_2026-12-05_10-42-26.jpg": {
+          "total": 5,
+          "apple": 1,
+          "banana": 2,
+          "pear": 1,
+          "orange": 1
+        }
+      },
+      "white_cap": {
+        "cap_fp": 0,
+        "apple_peak": null,
+        "matched_bananas": 5,
+        "labeled_bananas": 6,
+        "candidates": [
+          {
+            "class": "pear",
+            "conf": 0.1258833110332489,
+            "xyxy": [
+              866.9562377929688,
+              461.44873046875,
+              948.0218505859375,
+              534.6121826171875
+            ],
+            "cap_iou": 0.6382952928543091,
+            "false_detection": false
+          }
+        ]
+      },
+      "cpu_latency": {
+        "mean_ms": 214.028433332957,
+        "images": 30,
+        "warmups": 2,
+        "includes_decode": false
+      },
+      "sources": {
+        "validation": "exp5",
+        "holdout_batch": "exp5_empty_holdout_100",
+        "ood_batch": "exp5_ood_sanity"
+      }
+    }
+  }
+}

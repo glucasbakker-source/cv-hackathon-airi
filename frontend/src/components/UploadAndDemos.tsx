@@ -17,6 +17,102 @@ interface UploadAndDemosProps {
   onValidationError: (message: string) => void;
 }
 
+const EXT_BY_MIME: Record<string, string> = {
+  "image/jpeg": ".jpg",
+  "image/png": ".png",
+  "image/webp": ".webp",
+};
+
+const MIME_BY_EXT: Record<string, string> = {
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".png": "image/png",
+  ".webp": "image/webp",
+};
+
+function inferImageMime(name: string): string {
+  const lower = name.toLowerCase();
+  for (const [ext, mime] of Object.entries(MIME_BY_EXT)) {
+    if (lower.endsWith(ext)) return mime;
+  }
+  return "";
+}
+
+function normalizeClipboardImageFile(file: File): File {
+  const type = file.type || inferImageMime(file.name);
+  const ext = EXT_BY_MIME[type] ?? ".png";
+  const lowerName = file.name.trim().toLowerCase();
+  const isGenericName =
+    lowerName === "" ||
+    lowerName === "blob" ||
+    lowerName === "image.png" ||
+    lowerName === "image.jpg" ||
+    lowerName === "image.jpeg" ||
+    lowerName === "image.webp";
+
+  if (!isGenericName && type === file.type) {
+    return file;
+  }
+
+  const now = new Date();
+  const stamp = [now.getHours(), now.getMinutes(), now.getSeconds()]
+    .map((part) => String(part).padStart(2, "0"))
+    .join("");
+  const name = isGenericName ? `clipboard-${stamp}${ext}` : file.name;
+  return new File([file], name, {
+    type,
+    lastModified: file.lastModified || Date.now(),
+  });
+}
+
+export function extractClipboardImageFile(
+  data: DataTransfer | null,
+): File | null {
+  if (!data) return null;
+
+  let fallbackImage: File | null = null;
+  if (data.items) {
+    for (const item of Array.from(data.items)) {
+      if (item.kind !== "file") continue;
+      const file = item.getAsFile();
+      if (!file) continue;
+      const mime = file.type || item.type || inferImageMime(file.name);
+      if (
+        ALLOWED_MIME_TYPES.includes(
+          mime as (typeof ALLOWED_MIME_TYPES)[number],
+        )
+      ) {
+        return normalizeClipboardImageFile(
+          file.type ? file : new File([file], file.name, { type: mime }),
+        );
+      }
+      if (!fallbackImage && mime.startsWith("image/")) {
+        fallbackImage = file;
+      }
+    }
+  }
+
+  if (data.files) {
+    for (const file of Array.from(data.files)) {
+      const mime = file.type || inferImageMime(file.name);
+      if (
+        ALLOWED_MIME_TYPES.includes(
+          mime as (typeof ALLOWED_MIME_TYPES)[number],
+        )
+      ) {
+        return normalizeClipboardImageFile(
+          file.type ? file : new File([file], file.name, { type: mime }),
+        );
+      }
+      if (!fallbackImage && mime.startsWith("image/")) {
+        fallbackImage = file;
+      }
+    }
+  }
+
+  return fallbackImage;
+}
+
 export function isSupportedImage(file: File): boolean {
   if (
     ALLOWED_MIME_TYPES.includes(
@@ -96,6 +192,7 @@ export function UploadAndDemos({
         type="button"
         disabled={isPredicting}
         onClick={() => inputRef.current?.click()}
+        title="Загрузить файл или вставить изображение из буфера обмена (Ctrl+V)"
         className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-stone-900 px-3 text-xs font-medium text-white transition hover:bg-stone-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-stone-100 dark:text-stone-950 dark:hover:bg-white dark:focus-visible:outline-stone-200"
       >
         {isPredicting ? (

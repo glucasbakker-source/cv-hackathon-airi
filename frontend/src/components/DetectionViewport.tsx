@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import {
   AlertCircle,
   AlertTriangle,
@@ -11,12 +11,19 @@ import {
   History,
   Image as ImageIcon,
   Loader2,
+  Pin,
   Upload,
   X,
 } from "lucide-react";
 import { FRUIT_META } from "../constants";
 import type { FruitClass, PredictResponse } from "../types";
-import { downloadAnnotatedPng, measureLabelWidth } from "../utils/export";
+import {
+  type DetectionLabelMode,
+  downloadAnnotatedPng,
+  getExpandedActivePillRect,
+  layoutDetectionLabels,
+  type PositionedDetectionLabel,
+} from "../utils/export";
 import { validateImageFile } from "./UploadAndDemos";
 
 interface DetectionViewportProps {
@@ -26,10 +33,14 @@ interface DetectionViewportProps {
   isPredicting: boolean;
   error: string | null;
   hoveredIndex: number | null;
+  pinnedIndex?: number | null;
+  labelMode?: DetectionLabelMode;
   selectedClass: FruitClass | null;
   showBoxes: boolean;
   onToggleBoxes: () => void;
   onHoverIndex: (index: number | null) => void;
+  onPinIndex?: (index: number | null) => void;
+  onChangeLabelMode?: (mode: DetectionLabelMode) => void;
   onClearClassFilter: () => void;
   onSelectFile: (file: File) => void;
   onValidationError: (message: string) => void;
@@ -63,10 +74,14 @@ export function DetectionViewport({
   isPredicting,
   error,
   hoveredIndex,
+  pinnedIndex,
+  labelMode,
   selectedClass,
   showBoxes,
   onToggleBoxes,
   onHoverIndex,
+  onPinIndex,
+  onChangeLabelMode,
   onClearClassFilter,
   onSelectFile,
   onValidationError,
@@ -84,21 +99,70 @@ export function DetectionViewport({
     width: number;
     height: number;
   } | null>(null);
+  const [localPinnedIndex, setLocalPinnedIndex] = useState<number | null>(null);
+  const [localLabelMode, setLocalLabelMode] =
+    useState<DetectionLabelMode>("full");
   const [exportError, setExportError] = useState<string | null>(null);
   const [isExportingPng, setIsExportingPng] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const noteInputId = useId();
 
+  const currentLabelMode = labelMode ?? localLabelMode;
+  const setLabelModeValue = onChangeLabelMode ?? setLocalLabelMode;
+
+  const rawPinnedIndex = pinnedIndex !== undefined ? pinnedIndex : localPinnedIndex;
+  const setPinnedIndexValue = onPinIndex ?? setLocalPinnedIndex;
+
+  useEffect(() => {
+    if (pinnedIndex === undefined) {
+      setLocalPinnedIndex(null);
+    }
+  }, [pinnedIndex, result]);
+
+  const detectionCount = result?.detections.length ?? 0;
+  const effectivePinnedIndex =
+    rawPinnedIndex !== null &&
+    rawPinnedIndex >= 0 &&
+    rawPinnedIndex < detectionCount
+      ? rawPinnedIndex
+      : null;
+
+  const effectiveHoveredIndex =
+    hoveredIndex !== null &&
+    hoveredIndex >= 0 &&
+    hoveredIndex < detectionCount
+      ? hoveredIndex
+      : null;
+
+  const activeIndex = effectiveHoveredIndex ?? effectivePinnedIndex;
+
+  useEffect(() => {
+    if (effectivePinnedIndex === null) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setPinnedIndexValue(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [effectivePinnedIndex, setPinnedIndexValue]);
+
   const imgWidth = result?.image_width ?? naturalSize?.width ?? 0;
   const imgHeight = result?.image_height ?? naturalSize?.height ?? 0;
   const canRenderSvg = showBoxes && result && imgWidth > 0 && imgHeight > 0;
 
-  const baseScale =
-    imgWidth > 0 ? Math.max(1, Math.min(imgWidth, imgHeight) / 640) : 1;
-  const strokeWidth = 2.25 * baseScale;
-  const fontSize = Math.round(13 * baseScale);
-  const labelHeight = Math.round(21 * baseScale);
-  const padX = 6 * baseScale;
+  const layout = useMemo(() => {
+    if (!result || imgWidth <= 0 || imgHeight <= 0) {
+      return null;
+    }
+    return layoutDetectionLabels(result.detections, imgWidth, imgHeight, {
+      labelMode: currentLabelMode,
+    });
+  }, [currentLabelMode, imgHeight, imgWidth, result]);
+
+  const handleTogglePin = (idx: number) => {
+    setPinnedIndexValue(effectivePinnedIndex === idx ? null : idx);
+  };
 
   const handleDownloadPng = async () => {
     if (!previewUrl || !result) return;
@@ -111,6 +175,7 @@ export function DetectionViewport({
         imgWidth,
         imgHeight,
         filename ?? "scene.jpg",
+        { labelMode: currentLabelMode },
       );
     } catch (err) {
       setExportError(
@@ -131,20 +196,64 @@ export function DetectionViewport({
     onSelectFile(file);
   };
 
-  const orderedDetections = result
-    ? result.detections
-        .map((det, idx) => ({ det, idx }))
-        .sort((a, b) => {
-          const rank = (item: { det: (typeof result.detections)[number]; idx: number }) => {
-            if (hoveredIndex === item.idx) return 2;
-            if (selectedClass === null || item.det.class_name === selectedClass) {
-              return 1;
-            }
-            return 0;
-          };
-          return rank(a) - rank(b);
-        })
-    : [];
+  const {
+    inactiveBoxes,
+    inactiveLabels,
+    activeItem,
+    hitBoxes,
+    hitLabels,
+  } = useMemo(() => {
+    if (!layout) {
+      return {
+        inactiveBoxes: [] as PositionedDetectionLabel[],
+        inactiveLabels: [] as PositionedDetectionLabel[],
+        activeItem: null as PositionedDetectionLabel | null,
+        hitBoxes: [] as PositionedDetectionLabel[],
+        hitLabels: [] as PositionedDetectionLabel[],
+      };
+    }
+
+    const inactive: PositionedDetectionLabel[] = [];
+    let active: PositionedDetectionLabel | null = null;
+    for (const item of layout.items) {
+      if (item.idx === activeIndex) {
+        active = item;
+      } else {
+        inactive.push(item);
+      }
+    }
+
+    const classTier = (item: PositionedDetectionLabel) =>
+      selectedClass === null || item.det.class_name === selectedClass ? 1 : 0;
+
+    // Largest boxes first so smaller boxes stay on top for accurate hover/click
+    const sortBoxes = (list: PositionedDetectionLabel[]) =>
+      [...list].sort((a, b) => {
+        const tierDiff = classTier(a) - classTier(b);
+        if (tierDiff !== 0) return tierDiff;
+        return b.box.area - a.box.area;
+      });
+
+    const sortLabels = (list: PositionedDetectionLabel[]) =>
+      [...list].sort((a, b) => {
+        const tierDiff = classTier(a) - classTier(b);
+        if (tierDiff !== 0) return tierDiff;
+        return a.idx - b.idx;
+      });
+
+    return {
+      inactiveBoxes: sortBoxes(inactive),
+      inactiveLabels: sortLabels(inactive),
+      activeItem: active,
+      hitBoxes: sortBoxes(layout.items),
+      hitLabels: sortLabels(layout.items),
+    };
+  }, [activeIndex, layout, selectedClass]);
+
+  const pinnedDet =
+    effectivePinnedIndex !== null && result
+      ? result.detections[effectivePinnedIndex]
+      : null;
 
   return (
     <section className="overflow-hidden rounded-xl border border-stone-200 bg-white dark:border-stone-800 dark:bg-[#171A21]">
@@ -178,9 +287,64 @@ export function DetectionViewport({
               <X className="h-3 w-3" />
             </button>
           )}
+          {pinnedDet && effectivePinnedIndex !== null && (
+            <button
+              type="button"
+              onClick={() => setPinnedIndexValue(null)}
+              title="Снять фиксацию рамки (Esc)"
+              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium tabular-nums transition hover:opacity-85 ${
+                (FRUIT_META[pinnedDet.class_name] ?? FRUIT_META.apple)
+                  .badgeClass
+              }`}
+            >
+              <Pin className="h-2.5 w-2.5" />
+              <span>
+                #{effectivePinnedIndex + 1}{" "}
+                {(FRUIT_META[pinnedDet.class_name] ?? FRUIT_META.apple).labelRu}
+              </span>
+              <X className="h-3 w-3" />
+            </button>
+          )}
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <div
+            role="group"
+            aria-label="Режим подписей детекций"
+            className={`inline-flex h-7 items-center rounded-md border border-stone-200 bg-stone-100/80 p-0.5 dark:border-stone-800 dark:bg-[#12151B] ${
+              !result || !showBoxes ? "opacity-45" : ""
+            }`}
+          >
+            <button
+              type="button"
+              aria-pressed={currentLabelMode === "full"}
+              disabled={!result || !showBoxes}
+              onClick={() => setLabelModeValue("full")}
+              title="Полные подписи (#1 Яблоко 91%)"
+              className={`inline-flex h-full items-center rounded px-2 text-[11px] font-medium transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-stone-900 disabled:cursor-not-allowed dark:focus-visible:outline-stone-200 ${
+                currentLabelMode === "full"
+                  ? "bg-white text-stone-900 shadow-sm dark:bg-[#222733] dark:text-stone-100"
+                  : "text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-100"
+              }`}
+            >
+              Полные
+            </button>
+            <button
+              type="button"
+              aria-pressed={currentLabelMode === "compact"}
+              disabled={!result || !showBoxes}
+              onClick={() => setLabelModeValue("compact")}
+              title="Компактные номера (#1, #2…) для плотных сцен"
+              className={`inline-flex h-full items-center rounded px-2 text-[11px] font-medium transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-stone-900 disabled:cursor-not-allowed dark:focus-visible:outline-stone-200 ${
+                currentLabelMode === "compact"
+                  ? "bg-white text-stone-900 shadow-sm dark:bg-[#222733] dark:text-stone-100"
+                  : "text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-100"
+              }`}
+            >
+              Номера
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={onToggleBoxes}
@@ -263,6 +427,11 @@ export function DetectionViewport({
       )}
 
       <div
+        onClick={(e) => {
+          if (e.target === e.currentTarget && effectivePinnedIndex !== null) {
+            setPinnedIndexValue(null);
+          }
+        }}
         onDragOver={(e) => {
           e.preventDefault();
           setIsDragging(true);
@@ -288,7 +457,8 @@ export function DetectionViewport({
               <ImageIcon className="h-5 w-5" />
             </div>
             <p className="text-sm font-medium text-stone-800 dark:text-stone-200">
-              Перетащите фото витрины сюда или выберите демо-пример
+              Перетащите фото витрины, вставьте через Ctrl+V или выберите
+              демо-пример
             </p>
             <p className="mt-1 text-xs text-stone-500 dark:text-stone-400">
               JPEG, PNG или WebP до 15 МБ · классы: apple, banana, pear, orange
@@ -331,81 +501,322 @@ export function DetectionViewport({
               className="block max-h-[460px] w-auto max-w-full select-none rounded-lg object-contain lg:max-h-[calc(100dvh-18rem)]"
             />
 
-            {canRenderSvg && (
+            {canRenderSvg && layout && (
               <svg
                 viewBox={`0 0 ${imgWidth} ${imgHeight}`}
                 preserveAspectRatio="none"
+                onMouseLeave={() => onHoverIndex(null)}
                 className="pointer-events-none absolute inset-0 h-full w-full rounded-lg"
               >
-                {orderedDetections.map(({ det, idx }) => {
-                  const [rawX1, rawY1, rawX2, rawY2] = det.bbox_xyxy;
-                  const x1 = Math.max(0, Math.min(rawX1, rawX2));
-                  const y1 = Math.max(0, Math.min(rawY1, rawY2));
-                  const x2 = Math.min(imgWidth, Math.max(rawX1, rawX2));
-                  const y2 = Math.min(imgHeight, Math.max(rawY1, rawY2));
-                  const width = Math.max(1, x2 - x1);
-                  const height = Math.max(1, y2 - y1);
+                {/* Visual Layer 1: Inactive bounding boxes (largest area -> smallest area) */}
+                <g data-layer="boxes" pointerEvents="none">
+                  {inactiveBoxes.map((item) => {
+                    const meta =
+                      FRUIT_META[item.det.class_name] ?? FRUIT_META.apple;
+                    const isClassMatch =
+                      selectedClass === null ||
+                      item.det.class_name === selectedClass;
+                    const opacity =
+                      activeIndex !== null
+                        ? 0.16
+                        : selectedClass !== null && !isClassMatch
+                          ? 0.22
+                          : 1;
+                    const boxStroke =
+                      selectedClass !== null &&
+                      isClassMatch &&
+                      activeIndex === null
+                        ? layout.metrics.strokeWidth * 1.25
+                        : layout.metrics.strokeWidth;
 
-                  const meta = FRUIT_META[det.class_name] ?? FRUIT_META.apple;
-                  const isHovered = hoveredIndex === idx;
-                  const isClassMatch =
-                    selectedClass === null || det.class_name === selectedClass;
-                  const isDimmed = selectedClass !== null && !isClassMatch && !isHovered;
+                    return (
+                      <g
+                        key={`box-${item.det.class_id}-${item.idx}`}
+                        opacity={opacity}
+                        className="transition-opacity duration-150"
+                      >
+                        <rect
+                          x={item.box.x1}
+                          y={item.box.y1}
+                          width={item.box.width}
+                          height={item.box.height}
+                          fill="none"
+                          stroke="rgba(15, 17, 21, 0.52)"
+                          strokeWidth={boxStroke + layout.metrics.outerHaloExtra}
+                          rx={layout.metrics.cornerRadius}
+                        />
+                        <rect
+                          x={item.box.x1}
+                          y={item.box.y1}
+                          width={item.box.width}
+                          height={item.box.height}
+                          fill="none"
+                          stroke="rgba(255, 255, 255, 0.78)"
+                          strokeWidth={boxStroke + layout.metrics.innerHaloExtra}
+                          rx={layout.metrics.cornerRadius}
+                        />
+                        <rect
+                          x={item.box.x1}
+                          y={item.box.y1}
+                          width={item.box.width}
+                          height={item.box.height}
+                          fill={
+                            selectedClass !== null &&
+                            isClassMatch &&
+                            activeIndex === null
+                              ? meta.fill
+                              : "transparent"
+                          }
+                          stroke={meta.stroke}
+                          strokeWidth={boxStroke}
+                          rx={layout.metrics.cornerRadius}
+                        />
+                      </g>
+                    );
+                  })}
+                </g>
 
-                  const labelText = `${meta.labelRu} ${(det.confidence * 100).toFixed(0)}%`;
-                  const textWidth = measureLabelWidth(labelText, fontSize);
-                  const pillWidth = Math.max(
-                    48 * baseScale,
-                    textWidth + padX * 2,
+                {/* Visual Layer 2: Inactive leader lines & label pills (strictly above all boxes) */}
+                <g data-layer="labels" pointerEvents="none">
+                  {inactiveLabels.map((item) => {
+                    const meta =
+                      FRUIT_META[item.det.class_name] ?? FRUIT_META.apple;
+                    const isClassMatch =
+                      selectedClass === null ||
+                      item.det.class_name === selectedClass;
+                    const opacity =
+                      activeIndex !== null
+                        ? 0.16
+                        : selectedClass !== null && !isClassMatch
+                          ? 0.22
+                          : 1;
+                    const {
+                      baseScale,
+                      fontSize,
+                      compactFontSize,
+                      padX,
+                      cornerRadius,
+                    } = layout.metrics;
+
+                    return (
+                      <g
+                        key={`label-${item.det.class_id}-${item.idx}`}
+                        opacity={opacity}
+                        className="transition-opacity duration-150"
+                      >
+                        {item.leader && (
+                          <g>
+                            <line
+                              x1={item.leader.x1}
+                              y1={item.leader.y1}
+                              x2={item.leader.x2}
+                              y2={item.leader.y2}
+                              stroke="rgba(15, 17, 21, 0.52)"
+                              strokeWidth={2.8 * baseScale}
+                              strokeLinecap="round"
+                            />
+                            <line
+                              x1={item.leader.x1}
+                              y1={item.leader.y1}
+                              x2={item.leader.x2}
+                              y2={item.leader.y2}
+                              stroke={meta.stroke}
+                              strokeWidth={1.4 * baseScale}
+                              strokeLinecap="round"
+                            />
+                            <circle
+                              cx={item.leader.x2}
+                              cy={item.leader.y2}
+                              r={2.3 * baseScale}
+                              fill="#FFFFFF"
+                            />
+                            <circle
+                              cx={item.leader.x2}
+                              cy={item.leader.y2}
+                              r={1.5 * baseScale}
+                              fill={meta.stroke}
+                            />
+                          </g>
+                        )}
+                        <rect
+                          x={item.pillX}
+                          y={item.pillY}
+                          width={item.pillW}
+                          height={item.pillH}
+                          fill={meta.labelBg}
+                          stroke={
+                            item.isCompactPill
+                              ? "rgba(255, 255, 255, 0.92)"
+                              : "rgba(15, 17, 21, 0.35)"
+                          }
+                          strokeWidth={
+                            (item.isCompactPill ? 1.25 : 0.9) * baseScale
+                          }
+                          rx={item.isCompactPill ? item.pillH / 2 : cornerRadius}
+                        />
+                        <text
+                          x={
+                            item.isCompactPill
+                              ? item.pillX + item.pillW / 2
+                              : item.pillX + padX
+                          }
+                          y={item.pillY + item.pillH / 2}
+                          textAnchor={item.isCompactPill ? "middle" : "start"}
+                          dominantBaseline="central"
+                          fill={meta.text}
+                          fontSize={
+                            item.isCompactPill ? compactFontSize : fontSize
+                          }
+                          fontWeight={item.isCompactPill ? "700" : "600"}
+                          fontFamily="ui-sans-serif, system-ui, -apple-system, sans-serif"
+                          style={{ fontVariantNumeric: "tabular-nums" }}
+                        >
+                          {item.displayText}
+                        </text>
+                      </g>
+                    );
+                  })}
+                </g>
+
+                {/* Visual Layer 3: Active (hovered or pinned) detection isolated on very top */}
+                {activeItem && (() => {
+                  const meta =
+                    FRUIT_META[activeItem.det.class_name] ?? FRUIT_META.apple;
+                  const {
+                    baseScale,
+                    strokeWidth,
+                    outerHaloExtra,
+                    innerHaloExtra,
+                    fontSize,
+                    padX,
+                    cornerRadius,
+                  } = layout.metrics;
+                  const activeStroke = strokeWidth * 1.6;
+                  const dotScale = Math.max(
+                    0.55,
+                    Math.min(
+                      1,
+                      Math.min(activeItem.box.width, activeItem.box.height) /
+                        (18 * baseScale),
+                    ),
                   );
 
-                  const touchesTop = y1 < labelHeight + 3 * baseScale;
-                  const pillX = touchesTop
-                    ? Math.max(0, Math.min(x1 + 3 * baseScale, imgWidth - pillWidth))
-                    : Math.max(0, Math.min(x1, imgWidth - pillWidth));
-                  const pillY = touchesTop
-                    ? Math.min(imgHeight - labelHeight, y1 + 3 * baseScale)
-                    : y1 - labelHeight - 2 * baseScale;
+                  const pillRect = activeItem.isCompactPill
+                    ? getExpandedActivePillRect(
+                        activeItem,
+                        layout.metrics,
+                        imgWidth,
+                        imgHeight,
+                      )
+                    : {
+                        x: activeItem.pillX,
+                        y: activeItem.pillY,
+                        w: activeItem.pillW,
+                        h: activeItem.pillH,
+                      };
 
                   return (
-                    <g
-                      key={`${det.class_id}-${idx}`}
-                      opacity={isDimmed ? 0.22 : 1}
-                      className="pointer-events-auto cursor-pointer transition-opacity duration-150"
-                      onMouseEnter={() => onHoverIndex(idx)}
-                      onMouseLeave={() => onHoverIndex(null)}
-                    >
+                    <g data-layer="active" pointerEvents="none">
+                      {/* Active box with halo, translucent tint, thicker border, and center dot */}
                       <rect
-                        x={x1}
-                        y={y1}
-                        width={width}
-                        height={height}
-                        fill={
-                          isHovered || (selectedClass !== null && isClassMatch)
-                            ? meta.fill
-                            : "transparent"
-                        }
-                        stroke={meta.stroke}
-                        strokeWidth={
-                          isHovered
-                            ? strokeWidth * 1.55
-                            : selectedClass !== null && isClassMatch
-                              ? strokeWidth * 1.3
-                              : strokeWidth
-                        }
-                        rx={3 * baseScale}
+                        x={activeItem.box.x1}
+                        y={activeItem.box.y1}
+                        width={activeItem.box.width}
+                        height={activeItem.box.height}
+                        fill="none"
+                        stroke="rgba(15, 17, 21, 0.62)"
+                        strokeWidth={activeStroke + outerHaloExtra * 1.15}
+                        rx={cornerRadius}
                       />
                       <rect
-                        x={pillX}
-                        y={pillY}
-                        width={pillWidth}
-                        height={labelHeight}
+                        x={activeItem.box.x1}
+                        y={activeItem.box.y1}
+                        width={activeItem.box.width}
+                        height={activeItem.box.height}
+                        fill="none"
+                        stroke="rgba(255, 255, 255, 0.9)"
+                        strokeWidth={activeStroke + innerHaloExtra * 1.15}
+                        rx={cornerRadius}
+                      />
+                      <rect
+                        x={activeItem.box.x1}
+                        y={activeItem.box.y1}
+                        width={activeItem.box.width}
+                        height={activeItem.box.height}
+                        fill={meta.fill}
+                        stroke={meta.stroke}
+                        strokeWidth={activeStroke}
+                        rx={cornerRadius}
+                      />
+                      <circle
+                        cx={activeItem.box.cx}
+                        cy={activeItem.box.cy}
+                        r={4.2 * baseScale * dotScale}
+                        fill="rgba(15, 17, 21, 0.65)"
+                      />
+                      <circle
+                        cx={activeItem.box.cx}
+                        cy={activeItem.box.cy}
+                        r={3.1 * baseScale * dotScale}
+                        fill="#FFFFFF"
+                      />
+                      <circle
+                        cx={activeItem.box.cx}
+                        cy={activeItem.box.cy}
+                        r={2.0 * baseScale * dotScale}
+                        fill={meta.stroke}
+                      />
+
+                      {/* Active leader line (if displaced) */}
+                      {activeItem.leader && (
+                        <g>
+                          <line
+                            x1={activeItem.leader.x1}
+                            y1={activeItem.leader.y1}
+                            x2={activeItem.leader.x2}
+                            y2={activeItem.leader.y2}
+                            stroke="rgba(15, 17, 21, 0.65)"
+                            strokeWidth={3.2 * baseScale}
+                            strokeLinecap="round"
+                          />
+                          <line
+                            x1={activeItem.leader.x1}
+                            y1={activeItem.leader.y1}
+                            x2={activeItem.leader.x2}
+                            y2={activeItem.leader.y2}
+                            stroke={meta.stroke}
+                            strokeWidth={1.7 * baseScale}
+                            strokeLinecap="round"
+                          />
+                          <circle
+                            cx={activeItem.leader.x2}
+                            cy={activeItem.leader.y2}
+                            r={2.6 * baseScale}
+                            fill="#FFFFFF"
+                          />
+                          <circle
+                            cx={activeItem.leader.x2}
+                            cy={activeItem.leader.y2}
+                            r={1.7 * baseScale}
+                            fill={meta.stroke}
+                          />
+                        </g>
+                      )}
+
+                      {/* Active pill (always full text, even in compact mode) */}
+                      <rect
+                        x={pillRect.x}
+                        y={pillRect.y}
+                        width={pillRect.w}
+                        height={pillRect.h}
                         fill={meta.labelBg}
-                        rx={3 * baseScale}
+                        stroke="rgba(255, 255, 255, 0.94)"
+                        strokeWidth={1.35 * baseScale}
+                        rx={cornerRadius}
                       />
                       <text
-                        x={pillX + padX}
-                        y={pillY + labelHeight / 2}
+                        x={pillRect.x + padX}
+                        y={pillRect.y + pillRect.h / 2}
                         dominantBaseline="central"
                         fill={meta.text}
                         fontSize={fontSize}
@@ -413,11 +824,97 @@ export function DetectionViewport({
                         fontFamily="ui-sans-serif, system-ui, -apple-system, sans-serif"
                         style={{ fontVariantNumeric: "tabular-nums" }}
                       >
-                        {labelText}
+                        {activeItem.fullText}
                       </text>
                     </g>
                   );
-                })}
+                })()}
+
+                {/* Interactive Hit Layer:
+                    1. Backdrop clears hover/pin on empty canvas space
+                    2. Box hit targets sorted largest -> smallest so nested small boxes stay reachable
+                    3. Label pill hit targets above boxes (and active expanded pill on very top) */}
+                <g data-layer="hit-targets">
+                  <rect
+                    x={0}
+                    y={0}
+                    width={imgWidth}
+                    height={imgHeight}
+                    fill="transparent"
+                    pointerEvents={activeIndex !== null ? "all" : "none"}
+                    className={
+                      effectivePinnedIndex !== null
+                        ? "cursor-default"
+                        : undefined
+                    }
+                    onMouseEnter={() => onHoverIndex(null)}
+                    onClick={() => setPinnedIndexValue(null)}
+                  />
+                  {hitBoxes.map((item) => (
+                    <rect
+                      key={`hit-box-${item.det.class_id}-${item.idx}`}
+                      x={item.box.x1}
+                      y={item.box.y1}
+                      width={item.box.width}
+                      height={item.box.height}
+                      fill="transparent"
+                      pointerEvents="all"
+                      className="cursor-pointer"
+                      onMouseEnter={() => onHoverIndex(item.idx)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleTogglePin(item.idx);
+                      }}
+                    />
+                  ))}
+                  {hitLabels.map((item) => (
+                    <rect
+                      key={`hit-label-${item.det.class_id}-${item.idx}`}
+                      x={item.pillX}
+                      y={item.pillY}
+                      width={item.pillW}
+                      height={item.pillH}
+                      rx={
+                        item.isCompactPill
+                          ? item.pillH / 2
+                          : layout.metrics.cornerRadius
+                      }
+                      fill="transparent"
+                      pointerEvents="all"
+                      className="cursor-pointer"
+                      onMouseEnter={() => onHoverIndex(item.idx)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleTogglePin(item.idx);
+                      }}
+                    />
+                  ))}
+                  {activeItem && activeItem.isCompactPill && (() => {
+                    const expanded = getExpandedActivePillRect(
+                      activeItem,
+                      layout.metrics,
+                      imgWidth,
+                      imgHeight,
+                    );
+                    return (
+                      <rect
+                        x={expanded.x}
+                        y={expanded.y}
+                        width={expanded.w}
+                        height={expanded.h}
+                        rx={layout.metrics.cornerRadius}
+                        fill="transparent"
+                        pointerEvents="all"
+                        className="cursor-pointer"
+                        onMouseEnter={() => onHoverIndex(activeItem.idx)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleTogglePin(activeItem.idx);
+                        }}
+                      />
+                    );
+                  })()}
+                </g>
               </svg>
             )}
           </div>

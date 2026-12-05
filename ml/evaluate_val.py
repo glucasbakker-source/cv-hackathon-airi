@@ -272,7 +272,7 @@ def main():
 
     imgsz = onnx_imgsz(args.model)
     frames, map50, map50_95 = collect_frames(YOLO(args.model, task="detect"), OWN_VAL, args.out_json.parent, imgsz)
-    sweep = [threshold_metrics(frames, i / 100) for i in range(20, 66)]
+    sweep = [threshold_metrics(frames, i / 100) for i in range(10, 66)]
     best, per_class, peak, plateau = select_thresholds(sweep)
     with args.model.open("rb") as weights:
         digest = hashlib.file_digest(weights, "sha256").hexdigest()

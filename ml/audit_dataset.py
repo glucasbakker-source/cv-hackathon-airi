@@ -17,6 +17,11 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+try:
+    from ml.banned_images import load_banned_tokens, matched_banned_token
+except ImportError:
+    from banned_images import load_banned_tokens, matched_banned_token
+
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 REQUIRED_SPLITS = ("train", "val")
 SPLITS = ("train", "val", "test")
@@ -325,8 +330,15 @@ def audit_dataset(
             if txt_file.stem not in image_stems:
                 report.warnings.append(f"Сиротский файл разметки без изображения: {txt_file}")
 
+        banned_tokens = load_banned_tokens()
         split_records: list[ImageRecord] = []
         for img_path in images:
+            banned_hit = matched_banned_token(img_path, tokens=banned_tokens)
+            if banned_hit is not None:
+                report.errors.append(
+                    f"[BANNED] [{split}] Запрещённое изображение {img_path.name} "
+                    f"(правило '{banned_hit}' в configs/banned_images.txt)"
+                )
             label_path = lbl_dir / f"{img_path.stem}.txt"
             boxes: list[BoxRecord] = []
             is_background = False
@@ -860,7 +872,7 @@ def main() -> None:
     preview_path = render_preview_grid(report.records_by_split, report.class_names, args.preview_out, max_tiles=6)
     manifest_path = None
     if args.manifest_out is not None and report.present_splits:
-        manifest_path = save_splits_manifest(report, args.manifest_out)
+        manifest_path = save_splits_manifest(report, args.manifest_out, base_dir=args.data_dir)
 
     print_summary(report, preview_path, manifest_path=manifest_path)
     sys.exit(0 if report.ok else 1)
