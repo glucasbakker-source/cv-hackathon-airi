@@ -1,6 +1,6 @@
 # Project Status (Agent Handoff)
 
-- **Active Branch:** `feat/frontend-ui` (branched from `main` at `f54bf26`)
+- **Active Branch:** `feat/exp2-lvis-eval` (from `main` at `dc1f96f`)
 - **Last Working Milestones:**
   1. **Backend & QA (`feat/backend-sqlite`, merged — see [BACKEND_QA_REPORT.md](BACKEND_QA_REPORT.md)):**
      - RTX 5060 Laptop GPU verified locally (`PyTorch 2.14.1+cu130`, `torch.cuda.is_available() == True`).
@@ -13,18 +13,13 @@
      - Stage 1: 40 epochs (`own_train` ×2 + 291 Open Images V7 = 741 samples); Stage 2: 25 epochs (`own_train` 225).
      - Selected stage 2 checkpoint on 120 `own_val`: **`mAP@0.50 = 0.829`**, **`mAP@0.50:0.95 = 0.603`**.
      - Verified `models/best.onnx` (PT/ONNX parity 3/3 frames, **47.1 ms/img** CPU latency at 640×640 on Core i5-14450HX after 2 warmups).
-  4. **Frontend Product UI (`feat/frontend-ui`, ready for PR):**
+  4. **Frontend Product UI (`feat/frontend-ui`, merged):**
      - React 18 + TypeScript + Vite + Tailwind CSS UI in `frontend/` (`frontend/dist/index.html` built cleanly, 0 `localhost` strings in `frontend/src/`).
      - Drag-and-drop upload + 4 verified showcase samples (`frontend/public/samples/{mix,bananas,low-light,empty}.jpg`), scalable SVG `bbox_xyxy` boxes, `conf` slider + 3 presets, low-light warnings, cafeteria display restock planner, USDA KBJU calculator with user-editable grams, PNG/JSON/CSV export, persistent SQLite history tab (save, reopen after restart, delete, selected/full CSV & JSON export), and `/api/model-info` card.
      - Verified live against `uvicorn` + `ruff check .` (clean) + `pytest -v` (**31 passed**).
-- **Current Focus:**
-  - Merge `feat/frontend-ui` -> `main`; drop `models/best.onnx` into `models/` for live end-to-end demo.
-  - Upgrade to **Exp 2 (Model v2)**: add filtered **LVIS v1.0** (pears + individual bananas + clean oranges + citrus hard negatives) + **Hard-Negative Mining** from the 374 unused empty frames (`data/hard_neg_candidates/`) + optional Human-in-the-Loop prelabeling of remaining `train_pos`.
-  - Evaluate & tune `conf*` on `own_val` (`mAP50`, `mAP50:95`, per-class P/R/F1, `Macro F1`, `Count MAE`) + Error Analysis (4–6 FP/FN cases).
-- **Known Issues:**
-  - `conf*`, `Macro F1`, `Count MAE`, and Error Analysis not yet computed on `own_val`; `configs/backend.yaml` metrics still placeholders until final model freeze.
-  - Note: ONNX export embeds NMS `IoU=0.60`; align `configs/backend.yaml` during final integration.
-- **Next Action:**
-  1. Merge `feat/frontend-ui` -> `main`.
-  2. Run Exp 2 (LVIS v1.0 + Hard-Negative Mining + optional `imgsz=800` / `yolo26m` comparison) on RTX 5060.
-  3. Run full `own_val` evaluation (`ml/tune_threshold.py` updated for `Macro F1` + `Count MAE` + Error Analysis) and update `configs/backend.yaml` + `README.md`.
+  5. **Exp 1 exported-model evaluation (`feat/exp2-lvis-eval`):**
+     - `models/exp1_best.onnx` is a byte-for-byte copy of the original `models/best.onnx`. The 120-frame report in `runs/evaluations/exp1.json` records `conf*=0.40`, mAP 0.802032 / 0.556572, Macro F1 0.756658, per-class Count MAE 0.250000, and total Count MAE 0.866667. See [EXPERIMENTS.md](EXPERIMENTS.md) for class metrics and `runs/error_analysis/exp1/` for six visualizations.
+  6. **Exp 2 completed on RTX 5060 Laptop:** `configs/lvis_exp2_images.txt` pins 470 images and `data/lvis_pool/manifest.json` records their MD5s and sources. Run `runs/train-pipeline/train-gp48gl9r/` completed 50 + 30 epochs with 1,436 Stage 1 and 1,278 Stage 2 samples including repeats, all 19 reviewed LVIS pear frames in Stage 2, and zero MD5 overlap with `own_val`.
+     - Stage 2 exported to `models/exp2_best.onnx`. PT/ONNX parity passed on three frames with three matched detections. The ONNX evaluation at `conf*=0.35` scored mAP 0.840403 / 0.611600, Macro F1 0.817058, per-class Count MAE 0.204167, total Count MAE 0.666667 and 49.51 ms/image on Core i5-14450HX. See `runs/evaluations/exp2.json` and `runs/error_analysis/exp2/`.
+- **Selected model:** `models/best.onnx` is byte-for-byte identical to `models/exp2_best.onnx`. Exp 1 remains available in `models/exp1_best.onnx`. Both models were compared on the same 120 `own_val` images. See [EXPERIMENTS.md](EXPERIMENTS.md).
+- **Known Issues:** The ONNX graph embeds NMS IoU 0.60. Final integration can use `conf*=0.35` and the Exp 2 metrics above in the backend configuration. The organizer test has not been evaluated.
