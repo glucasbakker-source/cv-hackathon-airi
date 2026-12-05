@@ -69,8 +69,13 @@ def image_files(root):
 
 
 def stage_data(config, run):
-    """Stage the three declared splits and reuse only their image/label pairs."""
+    """Stage the declared splits and reuse only their image/label pairs."""
     roots = {key: (ROOT / config[key]).resolve() for key in ("own_val", "own_train", "open_pool")}
+    extra_names = []
+    for index, value in enumerate(config.get("extra_open_pools", []), 1):
+        name = f"extra_open_{index}"
+        roots[name] = (ROOT / value).resolve()
+        extra_names.append(name)
     for name, root in roots.items():
         if any(root.is_relative_to(other) for key, other in roots.items() if key != name):
             raise ValueError(f"Dataset directories must be disjoint: {root}")
@@ -96,6 +101,33 @@ def stage_data(config, run):
                                    (label, destination / "labels" / relative.with_suffix(".txt"))):
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(source, target)
+    return [run / "dataset" / name for name in extra_names]
+
+
+def stage2_open_images(open_pool, extra_pools, positive_limit):
+    negatives, positives = [], []
+    for pool in [open_pool, *extra_pools]:
+        for image in image_files(pool):
+            label = pool / "labels" / image.relative_to(pool / "images").with_suffix(".txt")
+            rows = label.read_text(encoding="utf-8").split()
+            if not rows:
+                negatives.append(image)
+            elif pool != open_pool:
+                # Keep all labels on mixed frames while balancing the three replay classes.
+                classes = {int(cls) for cls in rows[::5]} & {1, 2, 3}
+                if classes:
+                    positives.append((image, classes))
+
+    random.Random(SEED).shuffle(positives)
+    selected, class_counts = [], dict.fromkeys((1, 2, 3), 0)
+    while positives and len(selected) < positive_limit:
+        index = min(range(len(positives)), key=lambda i: min(class_counts[cls] for cls in positives[i][1]))
+        image, classes = positives.pop(index)
+        selected.append(image)
+        for cls in classes:
+            class_counts[cls] += 1
+    print(f"Stage 2 open replay: {len(selected)} positives {class_counts}, {len(negatives)} hard negatives")
+    return [*selected, *negatives]
 
 
 def dataset_yaml(run, name, train, val):
@@ -177,10 +209,14 @@ def main():
     parser.add_argument("--config", type=Path, default=ROOT / "configs" / "train.yaml")
     parser.add_argument("--weights", default="yolo26s.pt")
     parser.add_argument("--device", type=int, default=0, help="CUDA device index")
+    parser.add_argument("--out-onnx", type=Path, default=ROOT / "models" / "best.onnx")
     parser.add_argument("--smoke-test", action="store_true", help="Train for one synthetic epoch, export inside runs/")
     args = parser.parse_args()
     if not torch.cuda.is_available() or not 0 <= args.device < torch.cuda.device_count():
         parser.error("the requested CUDA device is unavailable")
+    output = args.out_onnx.resolve()
+    if output.suffix.lower() != ".onnx" or output.is_relative_to((ROOT / "data" / "own_val").resolve()):
+        parser.error("--out-onnx must be an ONNX path outside own_val")
     print(f"Training on {torch.cuda.get_device_name(args.device)} (PyTorch {torch.__version__}, CUDA {torch.version.cuda})")
     np.random.seed(SEED)
     config = yaml.safe_load(args.config.read_text(encoding="utf-8"))
@@ -197,15 +233,26 @@ def main():
         dataset = dataset_yaml(run, "smoke", [own_train / "images"], own_val / "images")
         checkpoint, _ = train_stage(weights, run, "smoke", dataset, 1, 0.001, args.device, imgsz, 4, 0)
     else:
-        stage_data(config, run)
+        extra_pools = stage_data(config, run)
         imgsz = config["imgsz"]
         common = (args.device, imgsz, config["batch"], config["workers"])
         repeats = config["own_train_repeats"]
-        if repeats < 1:
-            raise ValueError("own_train_repeats must be positive")
-        first_train = [own_train / "images"] * repeats + [data / "open_pool" / "images"]
+        stage2_repeats = config.get("stage2_own_train_repeats", 1)
+        positive_limit = config.get("stage2_extra_positive_limit", 200)
+        if min(repeats, stage2_repeats) < 1 or positive_limit < 0:
+            raise ValueError("Training repetitions must be positive and the Stage 2 positive limit non-negative")
+        open_pool = data / "open_pool"
+        first_train = [own_train / "images"] * repeats + [pool / "images" for pool in (open_pool, *extra_pools)]
         first = dataset_yaml(run, "stage1", first_train, own_val / "images")
-        second = dataset_yaml(run, "stage2", [own_train / "images"], own_val / "images")
+        second_train = [own_train / "images"] * stage2_repeats
+        if extra_pools:
+            replay = stage2_open_images(open_pool, extra_pools, positive_limit)
+            if replay:
+                replay_file = run / "stage2_open_images.txt"
+                replay_file.write_text("\n".join(path.as_posix() for path in replay) + "\n", encoding="utf-8")
+                second_train.append(replay_file)
+        second = dataset_yaml(run, "stage2", second_train, own_val / "images")
+        print(f"Training run directory: {run}")
         first_best, first_fitness = train_stage(weights, run, "stage1", first, config["stage1_epochs"], 0.001, *common)
         second_best, second_fitness = train_stage(first_best, run, "stage2", second, config["stage2_epochs"], 0.0003, *common)
         checkpoint = second_best if second_fitness >= first_fitness else first_best
@@ -226,13 +273,12 @@ def main():
     onnx.save(graph, exported)
     check_export(checkpoint, exported, frames, imgsz)
     if not args.smoke_test:
-        model_dir = ROOT / "models"
-        model_dir.mkdir(exist_ok=True)
-        with tempfile.NamedTemporaryFile(dir=model_dir, delete=False) as handle:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=output.parent, delete=False) as handle:
             pending = Path(handle.name)
         try:
             shutil.copyfile(exported, pending)
-            exported = pending.replace(model_dir / "best.onnx")
+            exported = pending.replace(output)
         finally:
             pending.unlink(missing_ok=True)
     print(f"Selected checkpoint: {checkpoint}")
