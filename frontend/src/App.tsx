@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   deleteHistoryScene,
   exportHistoryRecords,
@@ -10,8 +16,9 @@ import {
   predictImage,
   saveSceneToHistory,
 } from "./api";
+import { CameraCaptureModal } from "./components/CameraCaptureModal";
 import { DetectionViewport } from "./components/DetectionViewport";
-import { type AppTab, Header } from "./components/Header";
+import { Header, type ThemeMode } from "./components/Header";
 import { HistoryPanel } from "./components/HistoryPanel";
 import { ModelInfoPanel } from "./components/ModelInfoPanel";
 import { NutritionPanel } from "./components/NutritionPanel";
@@ -23,6 +30,7 @@ import {
   DEFAULT_DISPLAY_TARGETS,
   DISPLAY_TARGETS_STORAGE_KEY,
   FALLBACK_NUTRITION_REFERENCE,
+  THEME_STORAGE_KEY,
 } from "./constants";
 import type {
   DemoSample,
@@ -36,6 +44,15 @@ import type {
   PredictResponse,
 } from "./types";
 import { computeDefaultPortionGrams } from "./utils/export";
+
+type RightPanelTab = "summary" | "nutrition" | "history" | "model";
+
+const RIGHT_TABS: Array<{ id: RightPanelTab; label: string }> = [
+  { id: "summary", label: "Счёт и витрина" },
+  { id: "nutrition", label: "КБЖУ" },
+  { id: "history", label: "История" },
+  { id: "model", label: "О модели" },
+];
 
 function loadDisplayTargets(): DisplayTargets {
   try {
@@ -72,8 +89,26 @@ const ZERO_PORTIONS: PortionGrams = {
   orange: 0,
 };
 
+function loadInitialTheme(): ThemeMode {
+  try {
+    return window.localStorage.getItem(THEME_STORAGE_KEY) === "dark"
+      ? "dark"
+      : "light";
+  } catch {
+    return "light";
+  }
+}
+
 export function App() {
-  const [activeTab, setActiveTab] = useState<AppTab>("inspector");
+  const [theme, setTheme] = useState<ThemeMode>(loadInitialTheme);
+  const [rightTab, setRightTab] = useState<RightPanelTab>("summary");
+  const tabRefs = useRef<Record<RightPanelTab, HTMLButtonElement | null>>({
+    summary: null,
+    nutrition: null,
+    history: null,
+    model: null,
+  });
+  const viewportSectionRef = useRef<HTMLDivElement | null>(null);
 
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthLoading, setHealthLoading] = useState(true);
@@ -123,7 +158,9 @@ export function App() {
   const [deletingRecordId, setDeletingRecordId] = useState<number | null>(null);
 
   const [hoveredDetIndex, setHoveredDetIndex] = useState<number | null>(null);
+  const [selectedClass, setSelectedClass] = useState<FruitClass | null>(null);
   const [showBoxes, setShowBoxes] = useState(true);
+  const [isCameraOpen, setIsCameraOpen] = useState(false);
 
   const predictAbortRef = useRef<AbortController | null>(null);
   const sliderTimerRef = useRef<number | null>(null);
@@ -234,6 +271,30 @@ export function App() {
     }
   }, [displayTargets]);
 
+  useEffect(() => {
+    const isDark = theme === "dark";
+    document.documentElement.classList.toggle("dark", isDark);
+    const meta = document.querySelector('meta[name="color-scheme"]');
+    if (meta) {
+      meta.setAttribute("content", isDark ? "dark" : "light");
+    }
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // Ignore storage quota errors in restricted browsing modes.
+    }
+  }, [theme]);
+
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === THEME_STORAGE_KEY) {
+        setTheme(e.newValue === "dark" ? "dark" : "light");
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
   const runInference = useCallback(async (file: File, targetConf: number) => {
     predictAbortRef.current?.abort();
     const controller = new AbortController();
@@ -290,6 +351,7 @@ export function App() {
       setActiveHistoryId(null);
       setActiveHistoryImageUrl(null);
       setActiveHistoryCreatedAt(null);
+      setSelectedClass(null);
       setSelectedFile(file);
       setCurrentFilename(file.name);
       setObjectPreviewFromFile(file);
@@ -310,6 +372,7 @@ export function App() {
       setActiveHistoryId(null);
       setActiveHistoryImageUrl(null);
       setActiveHistoryCreatedAt(null);
+      setSelectedClass(null);
       setPredictError(null);
       setSaveStatus(null);
       setResult(null);
@@ -431,6 +494,7 @@ export function App() {
         clearObjectPreviewUrl();
         setSelectedFile(null);
         setActiveDemoId(null);
+        setSelectedClass(null);
         setActiveHistoryId(record.id);
         setActiveHistoryImageUrl(record.image_url);
         setActiveHistoryCreatedAt(record.created_at);
@@ -450,7 +514,12 @@ export function App() {
           nutrition_reference: FALLBACK_NUTRITION_REFERENCE,
           warnings: record.warnings ?? [],
         });
-        setActiveTab("inspector");
+        if (window.innerWidth < 1024) {
+          viewportSectionRef.current?.scrollIntoView({
+            behavior: "smooth",
+            block: "start",
+          });
+        }
       } catch (err) {
         setHistoryError(
           err instanceof Error
@@ -498,135 +567,220 @@ export function App() {
     setPortionGrams((prev) => ({ ...prev, [cls]: grams }));
   };
 
+  const handleToggleClassFilter = (cls: FruitClass) => {
+    setSelectedClass((prev) => (prev === cls ? null : cls));
+  };
+
+  const handleSelectRightTab = (tab: RightPanelTab) => {
+    setRightTab(tab);
+    if (tab === "history") {
+      void loadHistory();
+    }
+  };
+
+  const handleTabKeyDown = (
+    e: KeyboardEvent<HTMLButtonElement>,
+    idx: number,
+  ) => {
+    let nextIdx: number | null = null;
+    if (e.key === "ArrowRight") nextIdx = (idx + 1) % RIGHT_TABS.length;
+    else if (e.key === "ArrowLeft")
+      nextIdx = (idx - 1 + RIGHT_TABS.length) % RIGHT_TABS.length;
+    else if (e.key === "Home") nextIdx = 0;
+    else if (e.key === "End") nextIdx = RIGHT_TABS.length - 1;
+
+    if (nextIdx === null) return;
+    e.preventDefault();
+    const targetTab = RIGHT_TABS[nextIdx].id;
+    handleSelectRightTab(targetTab);
+    const btn = tabRefs.current[targetTab];
+    btn?.focus();
+    btn?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  };
+
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
+    <div className="min-h-screen bg-[#F7F7F5] text-stone-900 dark:bg-[#0F1115] dark:text-stone-100">
       <Header
         health={health}
         healthLoading={healthLoading}
         healthError={healthError}
         onRetryHealth={() => void loadHealth()}
-        activeTab={activeTab}
-        onSelectTab={(tab) => {
-          setActiveTab(tab);
-          if (tab === "history") {
-            void loadHistory();
-          }
-        }}
-        historyCount={historyItems.length}
+        theme={theme}
+        onChangeTheme={setTheme}
       />
 
-      <main className="mx-auto max-w-7xl px-4 py-5 sm:px-6">
-        <div
-          role="tabpanel"
-          aria-labelledby="tab-inspector"
-          hidden={activeTab !== "inspector"}
-        >
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-            <div className="space-y-5 lg:col-span-8">
+      <main className="mx-auto max-w-[1440px] px-3.5 py-3 sm:px-5">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,62fr)_minmax(0,38fr)] lg:items-start">
+          <div ref={viewportSectionRef} className="space-y-3">
+            <section className="divide-y divide-stone-200/80 overflow-hidden rounded-xl border border-stone-200 bg-white dark:divide-stone-800/80 dark:border-stone-800 dark:bg-[#171A21]">
               <UploadAndDemos
                 activeDemoId={activeDemoId}
-                currentFilename={currentFilename}
                 isPredicting={isPredicting}
                 onSelectFile={handleSelectFile}
                 onSelectDemo={(demo) => void handleSelectDemo(demo)}
+                onOpenCamera={() => setIsCameraOpen(true)}
                 onValidationError={(msg) => setPredictError(msg)}
               />
-
               <ThresholdControls
                 conf={conf}
-                defaultConf={health?.default_conf ?? DEFAULT_CONF}
                 hasImage={Boolean(selectedFile || activeHistoryImageUrl)}
                 isPredicting={isPredicting}
                 onChangeConf={handleChangeConf}
                 onRerun={handleRerun}
               />
+            </section>
 
-              <DetectionViewport
-                previewUrl={previewUrl}
-                filename={currentFilename}
-                result={result}
-                isPredicting={isPredicting}
-                error={predictError}
-                hoveredIndex={hoveredDetIndex}
-                showBoxes={showBoxes}
-                onToggleBoxes={() => setShowBoxes((prev) => !prev)}
-                onHoverIndex={setHoveredDetIndex}
-                activeHistoryId={activeHistoryId}
-                activeHistoryCreatedAt={activeHistoryCreatedAt}
-                note={note}
-                onChangeNote={setNote}
-                isSavingHistory={isSavingHistory}
-                saveStatus={saveStatus}
-                onSaveToHistory={() => void handleSaveToHistory()}
-                onOpenHistoryTab={() => {
-                  setActiveTab("history");
-                  void loadHistory();
-                }}
-              />
+            <DetectionViewport
+              previewUrl={previewUrl}
+              filename={currentFilename}
+              result={result}
+              isPredicting={isPredicting}
+              error={predictError}
+              hoveredIndex={hoveredDetIndex}
+              selectedClass={selectedClass}
+              showBoxes={showBoxes}
+              onToggleBoxes={() => setShowBoxes((prev) => !prev)}
+              onHoverIndex={setHoveredDetIndex}
+              onClearClassFilter={() => setSelectedClass(null)}
+              onSelectFile={handleSelectFile}
+              onValidationError={(msg) => setPredictError(msg)}
+              onOpenCamera={() => setIsCameraOpen(true)}
+              activeHistoryId={activeHistoryId}
+              activeHistoryCreatedAt={activeHistoryCreatedAt}
+              note={note}
+              onChangeNote={setNote}
+              isSavingHistory={isSavingHistory}
+              saveStatus={saveStatus}
+              onSaveToHistory={() => void handleSaveToHistory()}
+              onOpenHistoryTab={() => handleSelectRightTab("history")}
+            />
+          </div>
+
+          <aside className="flex flex-col overflow-hidden rounded-xl border border-stone-200 bg-white dark:border-stone-800 dark:bg-[#171A21] lg:h-[calc(100dvh-4.75rem)] lg:min-h-[560px]">
+            <div
+              role="tablist"
+              aria-label="Панель инспектора"
+              className="flex shrink-0 overflow-x-auto border-b border-stone-200 px-2 dark:border-stone-800"
+            >
+              {RIGHT_TABS.map((tab, idx) => {
+                const isSelected = rightTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    ref={(el) => {
+                      tabRefs.current[tab.id] = el;
+                    }}
+                    type="button"
+                    role="tab"
+                    id={`tab-${tab.id}`}
+                    aria-selected={isSelected}
+                    tabIndex={isSelected ? 0 : -1}
+                    onClick={() => handleSelectRightTab(tab.id)}
+                    onKeyDown={(e) => handleTabKeyDown(e, idx)}
+                    className={`inline-flex h-10 shrink-0 items-center gap-1.5 px-3 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-stone-900 dark:focus-visible:outline-stone-200 ${
+                      isSelected
+                        ? "text-stone-900 dark:text-stone-100"
+                        : "text-stone-500 hover:text-stone-800 dark:text-stone-400 dark:hover:text-stone-200"
+                    }`}
+                  >
+                    <span>{tab.label}</span>
+                    {tab.id === "history" && (
+                      <span className="rounded bg-stone-100 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-stone-600 dark:bg-[#12151B] dark:text-stone-300">
+                        {historyItems.length}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
 
-            <aside className="space-y-5 lg:col-span-4">
-              <StatsAndDisplayPlan
-                result={result}
-                previewUrl={previewUrl}
-                filename={currentFilename}
-                portionGrams={portionGrams}
-                nutritionRef={activeNutritionRef}
-                displayTargets={displayTargets}
-                onChangeDisplayTarget={handleChangeDisplayTarget}
-                onResetDisplayTargets={() =>
-                  setDisplayTargets({ ...DEFAULT_DISPLAY_TARGETS })
-                }
-                hoveredIndex={hoveredDetIndex}
-                onHoverIndex={setHoveredDetIndex}
-              />
+            <div className="flex-1 overflow-y-auto p-3.5">
+              <div
+                role="tabpanel"
+                aria-labelledby="tab-summary"
+                hidden={rightTab !== "summary"}
+              >
+                <StatsAndDisplayPlan
+                  result={result}
+                  previewUrl={previewUrl}
+                  filename={currentFilename}
+                  portionGrams={portionGrams}
+                  nutritionRef={activeNutritionRef}
+                  displayTargets={displayTargets}
+                  onChangeDisplayTarget={handleChangeDisplayTarget}
+                  onResetDisplayTargets={() =>
+                    setDisplayTargets({ ...DEFAULT_DISPLAY_TARGETS })
+                  }
+                  hoveredIndex={hoveredDetIndex}
+                  onHoverIndex={setHoveredDetIndex}
+                  selectedClass={selectedClass}
+                  onToggleClassFilter={handleToggleClassFilter}
+                />
+              </div>
 
-              <NutritionPanel
-                counts={result?.counts ?? null}
-                portionGrams={portionGrams}
-                nutritionRef={activeNutritionRef}
-                onChangePortionGrams={handleChangePortionGrams}
-                onResetPortionsByCount={() => {
-                  if (!result) return;
-                  setPortionGrams(
-                    computeDefaultPortionGrams(
-                      result.counts,
-                      activeNutritionRef,
-                    ),
-                  );
-                }}
-              />
+              <div
+                role="tabpanel"
+                aria-labelledby="tab-nutrition"
+                hidden={rightTab !== "nutrition"}
+              >
+                <NutritionPanel
+                  counts={result?.counts ?? null}
+                  portionGrams={portionGrams}
+                  nutritionRef={activeNutritionRef}
+                  onChangePortionGrams={handleChangePortionGrams}
+                  onResetPortionsByCount={() => {
+                    if (!result) return;
+                    setPortionGrams(
+                      computeDefaultPortionGrams(
+                        result.counts,
+                        activeNutritionRef,
+                      ),
+                    );
+                  }}
+                />
+              </div>
 
-              <ModelInfoPanel
-                modelInfo={modelInfo}
-                loading={modelInfoLoading}
-                error={modelInfoError}
-                onRetry={() => void loadModelInfo()}
-              />
-            </aside>
-          </div>
-        </div>
+              <div
+                role="tabpanel"
+                aria-labelledby="tab-history"
+                hidden={rightTab !== "history"}
+              >
+                <HistoryPanel
+                  items={historyItems}
+                  loading={historyLoading}
+                  error={historyError}
+                  activeRecordId={activeHistoryId}
+                  openingRecordId={openingRecordId}
+                  deletingRecordId={deletingRecordId}
+                  onRefresh={() => void loadHistory()}
+                  onOpenRecord={(id) => void handleOpenHistoryRecord(id)}
+                  onDeleteRecord={(id) => void handleDeleteHistoryRecord(id)}
+                  onExport={exportHistoryRecords}
+                />
+              </div>
 
-        <div
-          role="tabpanel"
-          aria-labelledby="tab-history"
-          hidden={activeTab !== "history"}
-        >
-          <HistoryPanel
-            items={historyItems}
-            loading={historyLoading}
-            error={historyError}
-            activeRecordId={activeHistoryId}
-            openingRecordId={openingRecordId}
-            deletingRecordId={deletingRecordId}
-            onRefresh={() => void loadHistory()}
-            onOpenRecord={(id) => void handleOpenHistoryRecord(id)}
-            onDeleteRecord={(id) => void handleDeleteHistoryRecord(id)}
-            onExport={exportHistoryRecords}
-            onGoToInspector={() => setActiveTab("inspector")}
-          />
+              <div
+                role="tabpanel"
+                aria-labelledby="tab-model"
+                hidden={rightTab !== "model"}
+              >
+                <ModelInfoPanel
+                  modelInfo={modelInfo}
+                  loading={modelInfoLoading}
+                  error={modelInfoError}
+                  onRetry={() => void loadModelInfo()}
+                />
+              </div>
+            </div>
+          </aside>
         </div>
       </main>
+
+      <CameraCaptureModal
+        isOpen={isCameraOpen}
+        onClose={() => setIsCameraOpen(false)}
+        onCapture={handleSelectFile}
+      />
     </div>
   );
 }

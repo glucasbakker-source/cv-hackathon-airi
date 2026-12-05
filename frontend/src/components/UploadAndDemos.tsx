@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { ImagePlus, Loader2, Sparkles, Upload } from "lucide-react";
+import { Camera, Loader2, Upload } from "lucide-react";
 import {
   ALLOWED_EXTENSIONS,
   ALLOWED_MIME_TYPES,
@@ -10,14 +10,14 @@ import type { DemoSample } from "../types";
 
 interface UploadAndDemosProps {
   activeDemoId: string | null;
-  currentFilename: string | null;
   isPredicting: boolean;
   onSelectFile: (file: File) => void;
   onSelectDemo: (demo: DemoSample) => void;
+  onOpenCamera: () => void;
   onValidationError: (message: string) => void;
 }
 
-function isSupportedImage(file: File): boolean {
+export function isSupportedImage(file: File): boolean {
   if (
     ALLOWED_MIME_TYPES.includes(
       file.type as (typeof ALLOWED_MIME_TYPES)[number],
@@ -29,12 +29,22 @@ function isSupportedImage(file: File): boolean {
   return ALLOWED_EXTENSIONS.some((ext) => lowerName.endsWith(ext));
 }
 
+export function validateImageFile(file: File): string | null {
+  if (!isSupportedImage(file)) {
+    return "Неподдерживаемый формат файла. Выберите изображение JPG, PNG или WebP.";
+  }
+  if (file.size > MAX_FILE_SIZE_BYTES) {
+    return "Размер файла превышает лимит 15 МБ.";
+  }
+  return null;
+}
+
 export function UploadAndDemos({
   activeDemoId,
-  currentFilename,
   isPredicting,
   onSelectFile,
   onSelectDemo,
+  onOpenCamera,
   onValidationError,
 }: UploadAndDemosProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -42,134 +52,98 @@ export function UploadAndDemos({
 
   const handleFile = (file: File | undefined) => {
     if (!file) return;
-    if (!isSupportedImage(file)) {
-      onValidationError(
-        "Неподдерживаемый формат файла. Выберите изображение JPG, PNG или WebP.",
-      );
-      return;
-    }
-    if (file.size > MAX_FILE_SIZE_BYTES) {
-      onValidationError("Размер файла превышает лимит 15 МБ.");
+    const error = validateImageFile(file);
+    if (error) {
+      onValidationError(error);
       return;
     }
     onSelectFile(file);
   };
 
   return (
-    <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 shadow-sm">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <ImagePlus className="h-4 w-4 text-cyan-400" />
-          <h2 className="text-sm font-semibold text-slate-100">
-            Фото витрины или порции
-          </h2>
-        </div>
-        {currentFilename && (
-          <span className="max-w-xs truncate rounded-md bg-slate-800 px-2 py-0.5 font-mono text-xs text-slate-300">
-            {currentFilename}
-          </span>
-        )}
-      </div>
+    <div
+      onDragOver={(e) => {
+        e.preventDefault();
+        setIsDragging(true);
+      }}
+      onDragLeave={(e) => {
+        e.preventDefault();
+        setIsDragging(false);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        setIsDragging(false);
+        handleFile(e.dataTransfer.files?.[0]);
+      }}
+      className={`flex flex-wrap items-center gap-2 px-3 py-2.5 transition ${
+        isDragging
+          ? "bg-stone-100 dark:bg-stone-800/60"
+          : "bg-white dark:bg-[#171A21]"
+      }`}
+    >
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+        className="hidden"
+        onChange={(e) => {
+          handleFile(e.target.files?.[0]);
+          e.target.value = "";
+        }}
+      />
 
-      <div
-        role="button"
-        tabIndex={0}
-        aria-label="Загрузить фото витрины перетаскиванием или выбором файла"
+      <button
+        type="button"
+        disabled={isPredicting}
         onClick={() => inputRef.current?.click()}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            inputRef.current?.click();
-          }
-        }}
-        onDragOver={(e) => {
-          e.preventDefault();
-          setIsDragging(true);
-        }}
-        onDragLeave={(e) => {
-          e.preventDefault();
-          setIsDragging(false);
-        }}
-        onDrop={(e) => {
-          e.preventDefault();
-          setIsDragging(false);
-          handleFile(e.dataTransfer.files?.[0]);
-        }}
-        className={`group flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-5 text-center transition focus-visible:outline-2 focus-visible:outline-cyan-400 ${
-          isDragging
-            ? "border-cyan-400 bg-cyan-500/10"
-            : "border-slate-700 bg-slate-950/50 hover:border-cyan-500/60 hover:bg-slate-900"
-        }`}
+        className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-stone-900 px-3 text-xs font-medium text-white transition hover:bg-stone-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-stone-100 dark:text-stone-950 dark:hover:bg-white dark:focus-visible:outline-stone-200"
       >
-        <input
-          ref={inputRef}
-          type="file"
-          accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
-          className="hidden"
-          onChange={(e) => {
-            handleFile(e.target.files?.[0]);
-            e.target.value = "";
-          }}
-        />
-        <div className="mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-slate-800 text-cyan-400 transition group-hover:scale-105 group-hover:bg-cyan-500/20">
-          {isPredicting ? (
-            <Loader2 className="h-5 w-5 animate-spin" />
-          ) : (
-            <Upload className="h-5 w-5" />
-          )}
-        </div>
-        <p className="text-sm font-medium text-slate-200">
-          Перетащите фото сюда или{" "}
-          <span className="text-cyan-400 underline decoration-cyan-400/50 underline-offset-2">
-            выберите файл
-          </span>
-        </p>
-        <p className="mt-1 text-xs text-slate-400">
-          JPEG, PNG, WebP · до 15 МБ · классы:{" "}
-          <span className="font-mono text-slate-300">
-            apple, banana, pear, orange
-          </span>
-        </p>
-      </div>
+        {isPredicting ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+        ) : (
+          <Upload className="h-3.5 w-3.5" />
+        )}
+        Загрузить фото
+      </button>
 
-      <div className="mt-4">
-        <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-slate-400">
-          <Sparkles className="h-3.5 w-3.5 text-amber-400" />
-          <span>Готовые демо-примеры (1 клик):</span>
-        </div>
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
-          {DEMO_SAMPLES.map((demo) => {
-            const isActive = activeDemoId === demo.id;
-            return (
-              <button
-                key={demo.id}
-                type="button"
-                disabled={isPredicting}
-                onClick={() => onSelectDemo(demo)}
-                className={`flex items-center gap-2.5 rounded-xl border p-2 text-left transition focus-visible:outline-2 focus-visible:outline-cyan-400 disabled:cursor-not-allowed disabled:opacity-60 ${
-                  isActive
-                    ? "border-cyan-400 bg-cyan-500/15 ring-1 ring-cyan-400/40"
-                    : "border-slate-800 bg-slate-950/60 hover:border-slate-600 hover:bg-slate-800/70"
-                }`}
-              >
-                <img
-                  src={demo.path}
-                  alt={demo.title}
-                  className="h-11 w-11 shrink-0 rounded-lg border border-slate-700/80 object-cover"
-                />
-                <div className="min-w-0">
-                  <div className="truncate text-xs font-semibold text-slate-100">
-                    {demo.title}
-                  </div>
-                  <div className="truncate text-[11px] text-slate-400">
-                    {demo.subtitle}
-                  </div>
-                </div>
-              </button>
-            );
-          })}
-        </div>
+      <button
+        type="button"
+        disabled={isPredicting}
+        onClick={onOpenCamera}
+        className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-2.5 text-xs font-medium text-stone-700 transition hover:border-stone-300 hover:bg-stone-50 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:cursor-not-allowed disabled:opacity-50 dark:border-stone-800 dark:bg-[#12151B] dark:text-stone-200 dark:hover:border-stone-700 dark:hover:bg-[#1E222B] dark:hover:text-stone-100 dark:focus-visible:outline-stone-200"
+      >
+        <Camera className="h-3.5 w-3.5 text-stone-600 dark:text-stone-400" />
+        Снимок с камеры
+      </button>
+
+      <span className="hidden h-5 w-px bg-stone-200 dark:bg-stone-800 sm:inline-block" />
+
+      <div className="flex flex-wrap items-center gap-1.5">
+        {DEMO_SAMPLES.map((demo) => {
+          const isActive = activeDemoId === demo.id;
+          return (
+            <button
+              key={demo.id}
+              type="button"
+              disabled={isPredicting}
+              onClick={() => onSelectDemo(demo)}
+              title={demo.subtitle}
+              className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:cursor-not-allowed disabled:opacity-50 dark:focus-visible:outline-stone-200 ${
+                isActive
+                  ? "border-stone-900 bg-stone-900 text-white dark:border-stone-200 dark:bg-stone-100 dark:text-stone-950"
+                  : "border-stone-200 bg-stone-50/70 text-stone-700 hover:border-stone-300 hover:bg-stone-100 hover:text-stone-900 dark:border-stone-800 dark:bg-[#12151B] dark:text-stone-300 dark:hover:border-stone-700 dark:hover:bg-[#1E222B] dark:hover:text-stone-100"
+              }`}
+            >
+              <img
+                src={demo.path}
+                alt=""
+                className="h-5 w-5 shrink-0 rounded object-cover"
+              />
+              <span className="whitespace-nowrap">{demo.title}</span>
+            </button>
+          );
+        })}
       </div>
-    </section>
+    </div>
   );
 }

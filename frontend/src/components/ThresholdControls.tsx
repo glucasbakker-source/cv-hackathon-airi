@@ -1,10 +1,9 @@
-import { useId } from "react";
-import { RefreshCw, SlidersHorizontal } from "lucide-react";
+import { type CSSProperties, useId } from "react";
+import { RefreshCw } from "lucide-react";
 import { CONF_PRESETS, CONF_STEP, MAX_CONF, MIN_CONF } from "../constants";
 
 interface ThresholdControlsProps {
   conf: number;
-  defaultConf: number;
   hasImage: boolean;
   isPredicting: boolean;
   onChangeConf: (nextConf: number, immediate: boolean) => void;
@@ -13,46 +12,36 @@ interface ThresholdControlsProps {
 
 export function ThresholdControls({
   conf,
-  defaultConf,
   hasImage,
   isPredicting,
   onChangeConf,
   onRerun,
 }: ThresholdControlsProps) {
   const sliderId = useId();
+  const sliderStyle = {
+    "--control-value": conf,
+    "--attr-min": MIN_CONF,
+    "--attr-max": MAX_CONF,
+  } as CSSProperties;
 
   return (
-    <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <SlidersHorizontal className="h-4 w-4 text-cyan-400" />
-          <label
-            htmlFor={sliderId}
-            className="text-sm font-semibold text-slate-100"
-          >
-            Порог уверенности <code className="text-cyan-300">conf</code>
-          </label>
-        </div>
-
-        <div className="flex items-center gap-2.5">
-          <span className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 font-mono text-sm font-semibold tabular-nums text-cyan-300">
-            {conf.toFixed(2)} ({Math.round(conf * 100)}%)
-          </span>
-          <button
-            type="button"
-            disabled={!hasImage || isPredicting}
-            onClick={onRerun}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-slate-600 hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            <RefreshCw
-              className={`h-3.5 w-3.5 ${isPredicting ? "animate-spin" : ""}`}
-            />
-            Повторить
-          </button>
-        </div>
+    <div className="flex flex-wrap items-center gap-2.5 bg-white px-3 py-2 dark:bg-[#171A21]">
+      <div className="flex items-center gap-2">
+        <label
+          htmlFor={sliderId}
+          className="whitespace-nowrap text-xs font-medium text-stone-600 dark:text-stone-400"
+        >
+          Порог{" "}
+          <code className="font-mono text-stone-800 dark:text-stone-200">
+            conf
+          </code>
+        </label>
+        <span className="rounded-md border border-stone-200 bg-stone-50 px-2 py-0.5 font-mono text-xs font-semibold tabular-nums text-stone-900 dark:border-stone-800 dark:bg-[#12151B] dark:text-stone-100">
+          {conf.toFixed(2)}
+        </span>
       </div>
 
-      <div className="mt-3">
+      <div className="flex min-w-[120px] flex-1 items-center">
         <input
           id={sliderId}
           type="range"
@@ -60,18 +49,18 @@ export function ThresholdControls({
           max={MAX_CONF}
           step={CONF_STEP}
           value={conf}
+          aria-valuetext={`${conf.toFixed(2)} (${Math.round(conf * 100)}%)`}
+          style={sliderStyle}
           onChange={(e) => onChangeConf(Number(e.target.value), false)}
-          className="h-2 w-full cursor-pointer rounded-lg bg-slate-800 accent-cyan-400 focus-visible:outline-2 focus-visible:outline-cyan-400"
+          className="conf-slider"
         />
-        <div className="mt-1 flex justify-between font-mono text-[11px] text-slate-500">
-          <span>0.05</span>
-          <span>{defaultConf.toFixed(2)} (сервер)</span>
-          <span>0.55</span>
-          <span>0.95</span>
-        </div>
       </div>
 
-      <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+      <div
+        role="group"
+        aria-label="Пресеты порога уверенности"
+        className="inline-flex items-center rounded-lg border border-stone-200 bg-stone-50 p-0.5 dark:border-stone-800 dark:bg-[#12151B]"
+      >
         {CONF_PRESETS.map((preset) => {
           const isSelected = Math.abs(conf - preset.value) < 0.005;
           return (
@@ -80,20 +69,30 @@ export function ThresholdControls({
               type="button"
               onClick={() => onChangeConf(preset.value, true)}
               title={preset.hint}
-              className={`rounded-xl border px-3 py-2 text-left transition focus-visible:outline-2 focus-visible:outline-cyan-400 ${
+              className={`rounded-md px-2 py-1 text-[11px] tabular-nums transition ${
                 isSelected
-                  ? "border-cyan-400 bg-cyan-500/15 text-cyan-200 ring-1 ring-cyan-400/40"
-                  : "border-slate-800 bg-slate-950/60 text-slate-300 hover:border-slate-600 hover:bg-slate-800/70"
+                  ? "border border-stone-300 bg-white font-semibold text-stone-900 dark:border-stone-700 dark:bg-[#222733] dark:text-stone-100"
+                  : "border border-transparent font-medium text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-200"
               }`}
             >
-              <div className="text-xs font-semibold">{preset.label}</div>
-              <div className="mt-0.5 text-[11px] text-slate-400">
-                {preset.hint}
-              </div>
+              {preset.label}
             </button>
           );
         })}
       </div>
-    </section>
+
+      <button
+        type="button"
+        disabled={!hasImage || isPredicting}
+        onClick={onRerun}
+        title="Повторно запустить детекцию с текущим порогом"
+        className="inline-flex h-7 items-center gap-1 rounded-md border border-stone-200 bg-white px-2.5 text-[11px] font-medium text-stone-700 transition hover:border-stone-300 hover:bg-stone-50 hover:text-stone-900 disabled:cursor-not-allowed disabled:opacity-45 dark:border-stone-800 dark:bg-[#12151B] dark:text-stone-200 dark:hover:border-stone-700 dark:hover:bg-[#1E222B]"
+      >
+        <RefreshCw
+          className={`h-3 w-3 ${isPredicting ? "animate-spin" : ""}`}
+        />
+        Повторить
+      </button>
+    </div>
   );
 }

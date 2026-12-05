@@ -1,4 +1,4 @@
-import { Calculator, Info, RotateCcw } from "lucide-react";
+import { RotateCcw } from "lucide-react";
 import { FRUIT_CLASSES, FRUIT_META } from "../constants";
 import type {
   ClassCounts,
@@ -26,13 +26,15 @@ export function NutritionPanel({
   const totals = computeNutritionTotals(portionGrams, nutritionRef);
 
   return (
-    <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 shadow-sm">
-      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Calculator className="h-4 w-4 text-emerald-400" />
-          <h2 className="text-sm font-semibold text-slate-100">
-            КБЖУ порции
-          </h2>
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="text-xs font-semibold text-stone-900 dark:text-stone-100">
+            Расчёт КБЖУ порции
+          </h3>
+          <p className="text-[11px] text-stone-500 dark:text-stone-400">
+            База на 100 г · {nutritionRef.source}
+          </p>
         </div>
 
         <button
@@ -40,28 +42,17 @@ export function NutritionPanel({
           disabled={!counts}
           onClick={onResetPortionsByCount}
           title="Пересчитать граммовку по числу найденных плодов"
-          className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-[11px] font-medium text-slate-200 transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-45"
+          className="inline-flex h-7 items-center gap-1 rounded-md border border-stone-200 bg-white px-2.5 text-[11px] font-medium text-stone-700 transition hover:border-stone-300 hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-45 dark:border-stone-800 dark:bg-[#12151B] dark:text-stone-200 dark:hover:border-stone-700 dark:hover:bg-[#1E222B]"
         >
           <RotateCcw className="h-3 w-3" />
           По числу штук
         </button>
       </div>
 
-      <div className="mb-3 rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2 text-[11px] text-slate-300">
-        <div className="flex items-center justify-between gap-2">
-          <span className="font-semibold text-emerald-300">
-            Источник: {nutritionRef.source}
-          </span>
-          <span className="text-slate-400">База на 100 г</span>
-        </div>
-        <p className="mt-1 flex items-start gap-1.5 text-slate-400">
-          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-400" />
-          <span>
-            Ориентир без весов: дефолтная масса задаётся по числу найденных штук
-            и среднему весу плода — введите точную массу в граммах при наличии весов.
-          </span>
-        </p>
-      </div>
+      <p className="rounded-lg border border-stone-200/80 bg-stone-50 px-3 py-2 text-[11px] leading-relaxed text-stone-600 dark:border-stone-800 dark:bg-[#12151B] dark:text-stone-300">
+        Масса автоматически оценивается по среднему весу найденных плодов. При
+        взвешивании скорректируйте граммы вручную.
+      </p>
 
       <div className="space-y-2">
         {FRUIT_CLASSES.map((cls) => {
@@ -75,31 +66,32 @@ export function NutritionPanel({
           return (
             <div
               key={cls}
-              className="rounded-xl border border-slate-800 bg-slate-950/60 p-2.5"
+              className="rounded-lg border border-stone-200 bg-white p-2.5 dark:border-stone-800 dark:bg-[#12151B]"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-100">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-stone-900 dark:text-stone-100">
                     <span
-                      className="h-2.5 w-2.5 shrink-0 rounded-full"
+                      className="h-2 w-2 shrink-0 rounded-full"
                       style={{ backgroundColor: meta.stroke }}
                     />
                     <span>{meta.labelRu}</span>
                     {counts && (
-                      <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+                      <span className="rounded bg-stone-100 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-stone-600 dark:bg-[#1E222B] dark:text-stone-300">
                         {detectedCount} шт.
                       </span>
                     )}
                   </div>
-                  <div className="mt-0.5 text-[11px] text-slate-400">
-                    {ref.kcal} ккал · Б {ref.protein} / Ж {ref.fat} / У {ref.carbs} на 100 г · ~{ref.typical_unit_g} г/шт.
+                  <div className="mt-0.5 text-[11px] tabular-nums text-stone-500 dark:text-stone-400">
+                    {ref.kcal} ккал · Б {ref.protein} / Ж {ref.fat} / У{" "}
+                    {ref.carbs} · ~{ref.typical_unit_g} г/шт.
                   </div>
                 </div>
 
                 <div className="flex items-center gap-1.5">
                   <label
                     htmlFor={inputId}
-                    className="text-[11px] text-slate-400"
+                    className="text-[11px] text-stone-500 dark:text-stone-400"
                   >
                     Масса:
                   </label>
@@ -120,15 +112,17 @@ export function NutritionPanel({
                           : 0,
                       );
                     }}
-                    className="w-20 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-right font-mono text-xs tabular-nums text-slate-100 focus:border-cyan-400 focus:outline-none"
+                    className="w-20 rounded-md border border-stone-200 bg-stone-50 px-2 py-1 text-right font-mono text-xs tabular-nums text-stone-900 focus:border-stone-500 focus:bg-white focus:outline-none dark:border-stone-700 dark:bg-[#171A21] dark:text-stone-100 dark:focus:border-stone-500 dark:focus:bg-[#1E222B]"
                   />
-                  <span className="text-xs text-slate-400">г</span>
+                  <span className="text-xs text-stone-500 dark:text-stone-400">
+                    г
+                  </span>
                 </div>
               </div>
 
               {grams > 0 && (
-                <div className="mt-1.5 flex items-center justify-between border-t border-slate-800/70 pt-1.5 font-mono text-[11px] text-slate-300">
-                  <span className="font-semibold text-emerald-300">
+                <div className="mt-2 flex items-center justify-between border-t border-stone-100 pt-1.5 font-mono text-[11px] tabular-nums text-stone-600 dark:border-stone-800 dark:text-stone-300">
+                  <span className="font-semibold text-stone-900 dark:text-stone-100">
                     {Math.round(row.kcal)} ккал
                   </span>
                   <span>
@@ -142,42 +136,44 @@ export function NutritionPanel({
         })}
       </div>
 
-      <div className="mt-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3">
+      <div className="rounded-lg border border-stone-200 bg-stone-900 p-3 text-white dark:border-stone-800 dark:bg-[#12151B]">
         <div className="flex items-center justify-between text-xs">
-          <span className="font-semibold text-emerald-200">
+          <span className="font-medium text-stone-200 dark:text-stone-300">
             Итого по введённой массе
           </span>
-          <span className="font-mono font-semibold text-emerald-100">
+          <span className="font-mono font-semibold tabular-nums text-white dark:text-stone-100">
             {Math.round(totals.grams)} г
           </span>
         </div>
-        <div className="mt-2 grid grid-cols-4 gap-2 text-center font-mono">
-          <div className="rounded-lg bg-slate-950/60 px-2 py-1.5">
-            <div className="text-[10px] text-slate-400">Ккал</div>
-            <div className="text-sm font-bold tabular-nums text-emerald-300">
+        <div className="mt-2 grid grid-cols-4 gap-1.5 text-center font-mono">
+          <div className="rounded-md bg-stone-800 px-1.5 py-1.5 dark:border dark:border-stone-800 dark:bg-[#171A21]">
+            <div className="font-sans text-[10px] text-stone-400">Ккал</div>
+            <div className="text-sm font-semibold tabular-nums text-white dark:text-stone-100">
               {Math.round(totals.kcal)}
             </div>
           </div>
-          <div className="rounded-lg bg-slate-950/60 px-2 py-1.5">
-            <div className="text-[10px] text-slate-400">Белки</div>
-            <div className="text-sm font-bold tabular-nums text-slate-100">
+          <div className="rounded-md bg-stone-800 px-1.5 py-1.5 dark:border dark:border-stone-800 dark:bg-[#171A21]">
+            <div className="font-sans text-[10px] text-stone-400">Белки</div>
+            <div className="text-sm font-semibold tabular-nums text-stone-100">
               {totals.protein.toFixed(1)}
             </div>
           </div>
-          <div className="rounded-lg bg-slate-950/60 px-2 py-1.5">
-            <div className="text-[10px] text-slate-400">Жиры</div>
-            <div className="text-sm font-bold tabular-nums text-slate-100">
+          <div className="rounded-md bg-stone-800 px-1.5 py-1.5 dark:border dark:border-stone-800 dark:bg-[#171A21]">
+            <div className="font-sans text-[10px] text-stone-400">Жиры</div>
+            <div className="text-sm font-semibold tabular-nums text-stone-100">
               {totals.fat.toFixed(1)}
             </div>
           </div>
-          <div className="rounded-lg bg-slate-950/60 px-2 py-1.5">
-            <div className="text-[10px] text-slate-400">Углеводы</div>
-            <div className="text-sm font-bold tabular-nums text-slate-100">
+          <div className="rounded-md bg-stone-800 px-1.5 py-1.5 dark:border dark:border-stone-800 dark:bg-[#171A21]">
+            <div className="font-sans text-[10px] text-stone-400">
+              Углеводы
+            </div>
+            <div className="text-sm font-semibold tabular-nums text-stone-100">
               {totals.carbs.toFixed(1)}
             </div>
           </div>
         </div>
       </div>
-    </section>
+    </div>
   );
 }

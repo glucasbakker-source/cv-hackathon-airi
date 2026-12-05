@@ -33,22 +33,24 @@ export class ErrorBoundary extends Component<
   render(): ReactNode {
     if (this.state.hasError) {
       return (
-        <div className="flex min-h-screen items-center justify-center bg-slate-950 p-6 text-slate-100">
-          <div className="w-full max-w-md rounded-2xl border border-rose-500/40 bg-slate-900 p-6 shadow-xl">
-            <div className="mb-3 flex items-center gap-2.5 text-rose-300">
+        <div className="flex min-h-screen items-center justify-center bg-[#F7F7F5] p-6 text-stone-900 dark:bg-[#0F1115] dark:text-stone-100">
+          <div className="w-full max-w-md rounded-xl border border-stone-200 bg-white p-6 dark:border-stone-800 dark:bg-[#171A21]">
+            <div className="mb-3 flex items-center gap-2.5 text-rose-700 dark:text-rose-400">
               <AlertTriangle className="h-5 w-5 shrink-0" />
               <h1 className="text-base font-semibold">
                 Произошла ошибка отображения
               </h1>
             </div>
-            <p className="text-sm text-slate-300">{this.state.message}</p>
+            <p className="text-sm text-stone-600 dark:text-stone-300">
+              {this.state.message}
+            </p>
             <button
               type="button"
               onClick={() => {
                 this.setState({ hasError: false, message: "" });
                 window.location.reload();
               }}
-              className="mt-4 inline-flex items-center gap-2 rounded-xl border border-cyan-500/40 bg-cyan-500/15 px-4 py-2 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25"
+              className="mt-4 inline-flex items-center gap-2 rounded-lg bg-stone-900 px-4 py-2 text-xs font-medium text-white transition hover:bg-stone-800 dark:bg-stone-100 dark:text-stone-950 dark:hover:bg-white"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               Сбросить и перезагрузить
