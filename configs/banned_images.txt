@@ -1,0 +1,6 @@
+# Permanently banned source image tokens (case-insensitive substring match).
+# Any image or label matching a token below is automatically blocked by
+# ml/audit_dataset.py, ml/prepare_exp4_data.py, and ml/train_yolo26.py.
+IMG_3497
+IMG_3829
+IMG_3864

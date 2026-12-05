@@ -268,3 +268,15 @@ def test_audit_dataset_passes_exact_brief_quotas(tmp_path: Path) -> None:
     )
     assert report.ok, f"Unexpected errors: {report.errors}"
     assert report.warnings == []
+
+
+def test_audit_dataset_blocks_banned_images(tmp_path: Path) -> None:
+    ds_dir = create_synthetic_dataset(tmp_path / "ds_banned", include_test=False)
+    img_path = ds_dir / "train" / "images" / "tr_pos_IMG_3829.jpg"
+    lbl_path = ds_dir / "train" / "labels" / "tr_pos_IMG_3829.txt"
+    Image.new("RGB", (32, 32), (120, 40, 40)).save(img_path, format="JPEG")
+    lbl_path.write_text("0 0.5 0.5 0.2 0.2\n", encoding="utf-8")
+
+    report = audit_dataset(ds_dir, require_background=True, require_test=False)
+    assert not report.ok
+    assert any("[BANNED]" in err and "IMG_3829" in err for err in report.errors)

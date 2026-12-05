@@ -59,6 +59,21 @@ export function HistoryPanel({
   const allSelected =
     items.length > 0 && visibleSelectedIds.length === items.length;
 
+  const totalChecks = items.length;
+  const totalFruits = items.reduce((sum, item) => sum + item.total_objects, 0);
+  const totalsByClass = FRUIT_CLASSES.reduce(
+    (acc, cls) => {
+      acc[cls] = items.reduce((sum, item) => sum + (item.counts[cls] ?? 0), 0);
+      return acc;
+    },
+    {} as Record<(typeof FRUIT_CLASSES)[number], number>,
+  );
+  const rarestClass = FRUIT_CLASSES.reduce(
+    (minCls, cls) =>
+      totalsByClass[cls] < totalsByClass[minCls] ? cls : minCls,
+    FRUIT_CLASSES[0],
+  );
+
   const toggleSelectAll = () => {
     if (allSelected) {
       setSelectedIds([]);
@@ -208,6 +223,49 @@ export function HistoryPanel({
         </div>
       ) : (
         <div className="space-y-2.5">
+          <div className="rounded-lg border border-stone-200 bg-stone-50/90 p-2.5 dark:border-stone-800 dark:bg-[#12151B]">
+            <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
+              <div className="flex flex-wrap items-center gap-2 text-stone-600 dark:text-stone-300">
+                <span className="tabular-nums">
+                  Всего проверок:{" "}
+                  <strong className="font-mono font-semibold text-stone-900 dark:text-stone-100">
+                    {totalChecks}
+                  </strong>
+                </span>
+                <span className="text-stone-300 dark:text-stone-700">·</span>
+                <span className="tabular-nums">
+                  Всего учтено плодов:{" "}
+                  <strong className="font-mono font-semibold text-stone-900 dark:text-stone-100">
+                    {totalFruits}
+                  </strong>
+                </span>
+              </div>
+              <span className="inline-flex items-center rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/45 dark:text-amber-200">
+                Дефицит: {FRUIT_META[rarestClass].labelRu} (
+                {totalsByClass[rarestClass]})
+              </span>
+            </div>
+            <div className="mt-2 grid grid-cols-4 gap-1">
+              {FRUIT_CLASSES.map((cls) => (
+                <div
+                  key={cls}
+                  className="flex items-center justify-between gap-1 rounded border border-stone-200/80 bg-white px-1.5 py-1 text-[10px] dark:border-stone-800 dark:bg-[#171A21]"
+                >
+                  <span className="inline-flex min-w-0 items-center gap-1 truncate text-stone-600 dark:text-stone-300">
+                    <span
+                      className="h-1.5 w-1.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: FRUIT_META[cls].stroke }}
+                    />
+                    <span className="truncate">{FRUIT_META[cls].labelRu}</span>
+                  </span>
+                  <span className="font-mono font-semibold tabular-nums text-stone-900 dark:text-stone-100">
+                    {totalsByClass[cls]}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
           {items.map((item) => {
             const isSelected = visibleSelectedIds.includes(item.id);
             const isActive = activeRecordId === item.id;

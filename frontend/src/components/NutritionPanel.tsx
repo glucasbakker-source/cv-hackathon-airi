@@ -33,7 +33,7 @@ export function NutritionPanel({
             Расчёт КБЖУ порции
           </h3>
           <p className="text-[11px] text-stone-500 dark:text-stone-400">
-            База на 100 г · {nutritionRef.source}
+            Сверка массы по накладной (кг) и расчёт КБЖУ · {nutritionRef.source}
           </p>
         </div>
 
@@ -141,8 +141,11 @@ export function NutritionPanel({
           <span className="font-medium text-stone-200 dark:text-stone-300">
             Итого по введённой массе
           </span>
-          <span className="font-mono font-semibold tabular-nums text-white dark:text-stone-100">
-            {Math.round(totals.grams)} г
+          <span className="inline-flex items-baseline gap-1.5 font-mono font-semibold tabular-nums text-white dark:text-stone-100">
+            <span>{Math.round(totals.grams)} г</span>
+            <span className="rounded bg-stone-800 px-1.5 py-0.5 text-[11px] font-medium text-emerald-300 dark:bg-[#1E222B] dark:text-emerald-300">
+              {(totals.grams / 1000).toFixed(2)} кг
+            </span>
           </span>
         </div>
         <div className="mt-2 grid grid-cols-4 gap-1.5 text-center font-mono">

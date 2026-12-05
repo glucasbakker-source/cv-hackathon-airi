@@ -24,7 +24,11 @@ import { ModelInfoPanel } from "./components/ModelInfoPanel";
 import { NutritionPanel } from "./components/NutritionPanel";
 import { StatsAndDisplayPlan } from "./components/StatsAndDisplayPlan";
 import { ThresholdControls } from "./components/ThresholdControls";
-import { UploadAndDemos } from "./components/UploadAndDemos";
+import {
+  UploadAndDemos,
+  extractClipboardImageFile,
+  validateImageFile,
+} from "./components/UploadAndDemos";
 import {
   DEFAULT_CONF,
   DEFAULT_DISPLAY_TARGETS,
@@ -43,7 +47,10 @@ import type {
   PortionGrams,
   PredictResponse,
 } from "./types";
-import { computeDefaultPortionGrams } from "./utils/export";
+import {
+  computeDefaultPortionGrams,
+  type DetectionLabelMode,
+} from "./utils/export";
 
 type RightPanelTab = "summary" | "nutrition" | "history" | "model";
 
@@ -158,6 +165,8 @@ export function App() {
   const [deletingRecordId, setDeletingRecordId] = useState<number | null>(null);
 
   const [hoveredDetIndex, setHoveredDetIndex] = useState<number | null>(null);
+  const [pinnedDetIndex, setPinnedDetIndex] = useState<number | null>(null);
+  const [labelMode, setLabelMode] = useState<DetectionLabelMode>("full");
   const [selectedClass, setSelectedClass] = useState<FruitClass | null>(null);
   const [showBoxes, setShowBoxes] = useState(true);
   const [isCameraOpen, setIsCameraOpen] = useState(false);
@@ -304,6 +313,7 @@ export function App() {
     setPredictError(null);
     setSaveStatus(null);
     setHoveredDetIndex(null);
+    setPinnedDetIndex(null);
 
     try {
       const response = await predictImage(file, targetConf, controller.signal);
@@ -352,6 +362,8 @@ export function App() {
       setActiveHistoryImageUrl(null);
       setActiveHistoryCreatedAt(null);
       setSelectedClass(null);
+      setHoveredDetIndex(null);
+      setPinnedDetIndex(null);
       setSelectedFile(file);
       setCurrentFilename(file.name);
       setObjectPreviewFromFile(file);
@@ -361,6 +373,38 @@ export function App() {
     },
     [conf, runInference, setObjectPreviewFromFile],
   );
+
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      if (isCameraOpen) return;
+      const data = e.clipboardData;
+      if (!data) return;
+
+      const target = e.target as HTMLElement | null;
+      const isEditable =
+        target !== null &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable);
+      if (isEditable && data.getData("text/plain").trim().length > 0) {
+        return;
+      }
+
+      const pastedFile = extractClipboardImageFile(data);
+      if (!pastedFile) return;
+
+      e.preventDefault();
+      const validationError = validateImageFile(pastedFile);
+      if (validationError) {
+        setPredictError(validationError);
+        return;
+      }
+      handleSelectFile(pastedFile);
+    };
+
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [handleSelectFile, isCameraOpen]);
 
   const handleSelectDemo = useCallback(
     async (demo: DemoSample) => {
@@ -373,6 +417,8 @@ export function App() {
       setActiveHistoryImageUrl(null);
       setActiveHistoryCreatedAt(null);
       setSelectedClass(null);
+      setHoveredDetIndex(null);
+      setPinnedDetIndex(null);
       setPredictError(null);
       setSaveStatus(null);
       setResult(null);
@@ -495,6 +541,8 @@ export function App() {
         setSelectedFile(null);
         setActiveDemoId(null);
         setSelectedClass(null);
+        setHoveredDetIndex(null);
+        setPinnedDetIndex(null);
         setActiveHistoryId(record.id);
         setActiveHistoryImageUrl(record.image_url);
         setActiveHistoryCreatedAt(record.created_at);
@@ -637,10 +685,14 @@ export function App() {
               isPredicting={isPredicting}
               error={predictError}
               hoveredIndex={hoveredDetIndex}
+              pinnedIndex={pinnedDetIndex}
+              labelMode={labelMode}
               selectedClass={selectedClass}
               showBoxes={showBoxes}
               onToggleBoxes={() => setShowBoxes((prev) => !prev)}
               onHoverIndex={setHoveredDetIndex}
+              onPinIndex={setPinnedDetIndex}
+              onChangeLabelMode={setLabelMode}
               onClearClassFilter={() => setSelectedClass(null)}
               onSelectFile={handleSelectFile}
               onValidationError={(msg) => setPredictError(msg)}
@@ -713,6 +765,9 @@ export function App() {
                   }
                   hoveredIndex={hoveredDetIndex}
                   onHoverIndex={setHoveredDetIndex}
+                  pinnedIndex={pinnedDetIndex}
+                  onPinIndex={setPinnedDetIndex}
+                  labelMode={labelMode}
                   selectedClass={selectedClass}
                   onToggleClassFilter={handleToggleClassFilter}
                 />

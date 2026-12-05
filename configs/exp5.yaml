@@ -1,0 +1,48 @@
+# Relative paths are resolved from the repository root.
+own_train: data/own_train
+own_val: data/own_val
+open_pool: data/open_pool
+extra_open_pools: [data/lvis_pool, data/lvis_exp3_pool, data/hard_neg_exp5]
+weights_cache: C:/Hackathon/weights_cache
+weights: runs/train-pipeline/exp3-5dmuaxh6/champion/weights/best.pt
+out_onnx: models/exp5_best.onnx
+own_train_repeats: 3
+open_pear_repeats: 1
+excluded_training_stems:
+  - test_312102edb58e3cbd
+  - test_580308b950c6d0eb
+  - test_540086171975bca2
+  - test_4a1d38b90f2b8c95
+  - lvis_000000134133
+  - lvis_000000138780
+  - lvis_000000290720
+  - lvis_000000397938
+imgsz: 800
+batch: 8
+workers: 0
+champion:
+  epochs: 20
+  close_mosaic: 10
+  freeze: 0
+  agnostic_nms: true
+  optimizer: AdamW
+  lr0: 0.00008
+  lrf: 0.10
+  cos_lr: true
+  warmup_epochs: 1.0
+  warmup_bias_lr: 0.0
+  weight_decay: 0.001
+  nbs: 64
+  box: 8.0
+  dfl: 1.5
+  cls: 0.70
+  scale: 0.50
+  mosaic: 0.35
+  cutmix: 0.0
+  mixup: 0.0
+  copy_paste: 0.0
+  degrees: 4.0
+  perspective: 0.0
+  hsv_h: 0.012
+  hsv_s: 0.45
+  hsv_v: 0.60
