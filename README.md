@@ -340,10 +340,11 @@ uv run python ml/audit_dataset.py --data-dir <РАСПАКОВАННЫЙ_АРХ�
 - **Репозиторий GitHub:** https://github.com/glucasbakker-source/cv-hackathon-airi
 - **Релизный тег:** `v1.0.0` *(ветка `main`, заморожена до 21:00 5 декабря)*
 - **Обученные веса чемпиона (`models/best.onnx`):**
-  - Публичная ссылка (GitHub Release `v1.0.0`): https://github.com/glucasbakker-source/cv-hackathon-airi/releases/download/v1.0.0/best.onnx *(скачать и положить в `models/best.onnx`)*
+  - Публичная ссылка (Яндекс.Диск): https://disk.yandex.ru/d/ej7XVRMhmwkt5w *(скачать и положить в `models/best.onnx`)*
+  - Зеркало (GitHub Release `v1.0.0`): https://github.com/glucasbakker-source/cv-hackathon-airi/releases/download/v1.0.0/best.onnx
   - Файл: `exp7_cand_c_best.onnx` → `models/best.onnx` (`78.2 MiB`, `81 957 926` байт)
   - `SHA-256`: `08628d43f9aef5a690549023c4de52767af5ec5e16a8b11e7b8db539dd29b534`
-- **Архив собственного датасета (`fruitcontrol_own_dataset_final.zip` — 406 кадров: `own_train` 286 + `own_val` 120 + `data.yaml` + `splits.csv`, 0% утечек, 0 забаненных, `105.38 MiB`):** https://disk.yandex.ru/d/cWNdKqX3V4cBNQ
+- **Архив собственного датасета (`fruitcontrol_own_dataset_final.zip` — 406 кадров: `own_train` 286 + `own_val` 120 + `data.yaml` + `splits.csv`, 0% утечек, 0 забаненных, `105.38 MiB`):** https://disk.yandex.ru/d/2aNxBzFO5TUTpA
 
 ### Источники и лицензии
 - **Open Images V7** — Kuznetsova et al., *The Open Images Dataset V4/V7*, IJCV 2020 (разметка: **CC BY 4.0**, изображения: **CC BY 2.0**): https://storage.googleapis.com/openimages/web/factsfigures_v7.html
