@@ -1,28 +1,30 @@
 # Project Status (Agent Handoff)
 
-- **Active Branch:** `feat/train-pipeline` (synced with `origin/main` after PR #2 `feat/backend-sqlite` and PR #3 `feat/data-pipeline`)
+- **Active Branch:** `feat/frontend-ui` (branched from `main` at `f54bf26`)
 - **Last Working Milestones:**
   1. **Backend & QA (`feat/backend-sqlite`, merged — see [BACKEND_QA_REPORT.md](BACKEND_QA_REPORT.md)):**
      - RTX 5060 Laptop GPU verified locally (`PyTorch 2.14.1+cu130`, `torch.cuda.is_available() == True`).
-     - FastAPI + SQLite (`app/main.py`, `app/db.py`, `data/history.db`, `data/uploads/`) ready in mock/ONNX mode (`uv run uvicorn app.main:app --port 8000`); EXIF/RGB normalization, 4 classes, USDA nutrition reference, low-light warning (< 55), full/selected CSV/JSON history export, static `frontend/dist` mount.
-     - `ruff check .` passed; `pytest -v` passed all 18 API tests + CPU ONNX smoke test.
-  2. **Own Data Pipeline (`feat/data-pipeline`, merged):**
-     - Normalized 1093 raw files in `data/raw_own` (1091 `.HEIC`, 1 `.JPG`, 1 skipped `.AAE`) into `data/own_work` (`1280px` max side, EXIF-transposed RGB `.jpg`, `data/own_work/data.yaml` with 4 classes).
-     - Deduplication (MD5 + dHash `<= 4`) kept **1080** photos with **0% train/val leakage** (`train`: 539 pos + 421 empty = 960; `val`: 77 pos + 43 empty = 120).
-     - `ml/audit_dataset.py` verified 0% leakage and exported `configs/splits.csv`; `test_data_pipeline.py` passed 13 tests.
-  3. **Training, Open Pool & Batch Inference (`feat/train-pipeline` — see [ML_PIPELINE_REPORT.md](ML_PIPELINE_REPORT.md)):**
-     - `ml/download_open_pool.py` fetched **291** verified Open Images V7 pairs into `data/open_pool` (193 pos: 89 apple, 17 banana, 34 pear, 60 orange; 98 empty hard negatives: 18 depictions + 80 distractors).
-     - `ml/train_yolo26.py` + `configs/train.yaml` implemented 2-stage YOLO26 training (`AdamW`, `hsv_h=0.012`, `hsv_v=0.60`, Albumentations 2 `CoarseDropout`/shadows/blur without `ToGray`, `nms=True`, `IoU=0.60`, ONNX `simplify=True` export + PT/ONNX parity + CPU latency check).
-     - `--smoke-test` passed on RTX 5060 Laptop (`cu130`, PT/ONNX parity verified, 5.8 ms CPU latency at 160×160 on Core i5-14450HX).
-     - `ml/batch_infer.py` verified on ONNX (YOLO TXT with conf, COCO-like `predictions.json`, `summary.csv`, `visualizations/`).
+     - FastAPI + SQLite (`app/main.py`, `app/db.py`, `data/history.db`, `data/uploads/`) ready in mock/ONNX mode; EXIF/RGB normalization, 4 classes, USDA nutrition reference, low-light warning (< 55), full/selected CSV/JSON history export, static `frontend/dist` mount.
+     - `pytest -v` passed all 18 API tests + CPU ONNX smoke test.
+  2. **Own Data Pipeline & Hand-Verified v1 Splits (`feat/data-pipeline`, merged):**
+     - Normalized 1093 raw files (`data/raw_own`) into `data/own_work` (1080 deduplicated EXIF-baked RGB `.jpg`, 0% train/val leakage).
+     - Hand-labeled & cross-checked core dataset (`data/own_train`: 225 = 178 pos + 47 empty, `apple=82, banana=118, pear=84, orange=43`; `data/own_val`: 120 = 77 pos + 43 empty, `apple=77, banana=179, pear=32, orange=35`; excluded flagged `3497`/`3864`; saved 374 empty frames to `data/hard_neg_candidates/`). Passed `ml/audit_dataset.py --require-background --check-quotas` with 0 errors.
+  3. **Baseline v1 Training & ONNX Export (RTX 5060, `runs/train-pipeline/train-xrou_bqc/`):**
+     - Stage 1: 40 epochs (`own_train` ×2 + 291 Open Images V7 = 741 samples); Stage 2: 25 epochs (`own_train` 225).
+     - Selected stage 2 checkpoint on 120 `own_val`: **`mAP@0.50 = 0.829`**, **`mAP@0.50:0.95 = 0.603`**.
+     - Verified `models/best.onnx` (PT/ONNX parity 3/3 frames, **47.1 ms/img** CPU latency at 640×640 on Core i5-14450HX after 2 warmups).
+  4. **Frontend Product UI (`feat/frontend-ui`, ready for PR):**
+     - React 18 + TypeScript + Vite + Tailwind CSS UI in `frontend/` (`frontend/dist/index.html` built cleanly, 0 `localhost` strings in `frontend/src/`).
+     - Drag-and-drop upload + 4 verified showcase samples (`frontend/public/samples/{mix,bananas,low-light,empty}.jpg`), scalable SVG `bbox_xyxy` boxes, `conf` slider + 3 presets, low-light warnings, cafeteria display restock planner, USDA KBJU calculator with user-editable grams, PNG/JSON/CSV export, persistent SQLite history tab (save, reopen after restart, delete, selected/full CSV & JSON export), and `/api/model-info` card.
+     - Verified live against `uvicorn` + `ruff check .` (clean) + `pytest -v` (**31 passed**).
 - **Current Focus:**
-  - Manual `Rect` labeling of core batches in MakeSense.ai (`1_val_77`, `2_train_you_90`, `3_train_friend_90` — uniformly sampled across all fruit types), then Baseline v1 training on RTX 5060 + Human-in-the-Loop prelabeling of remaining 359 `train_pos`.
-- **Product Concept for Pitch:**
-  - University cafeteria fruit display control: staff photographs display before a break, verifies per-class counts against shift targets, sees how many pieces to restock, tracks approximate USDA calories, and saves dated SQLite audit records for shift leads.
+  - Merge `feat/frontend-ui` -> `main`; drop `models/best.onnx` into `models/` for live end-to-end demo.
+  - Upgrade to **Exp 2 (Model v2)**: add filtered **LVIS v1.0** (pears + individual bananas + clean oranges + citrus hard negatives) + **Hard-Negative Mining** from the 374 unused empty frames (`data/hard_neg_candidates/`) + optional Human-in-the-Loop prelabeling of remaining `train_pos`.
+  - Evaluate & tune `conf*` on `own_val` (`mAP50`, `mAP50:95`, per-class P/R/F1, `Macro F1`, `Count MAE`) + Error Analysis (4–6 FP/FN cases).
 - **Known Issues:**
-  - Trained `models/best.onnx`, real `own_val` metrics (`mAP50`, `mAP50:95`, `Macro F1`, `Count MAE`, CPU 640×640 ms), frozen `conf*`, and `frontend/` UI are pending.
-  - Note: ONNX export embeds NMS `IoU=0.60`; align `configs/backend.yaml` during model integration (distinct from evaluation matching `IoU=0.50`).
+  - `conf*`, `Macro F1`, `Count MAE`, and Error Analysis not yet computed on `own_val`; `configs/backend.yaml` metrics still placeholders until final model freeze.
+  - Note: ONNX export embeds NMS `IoU=0.60`; align `configs/backend.yaml` during final integration.
 - **Next Action:**
-  1. Merge `feat/train-pipeline` -> `main` (0 conflicts).
-  2. Finish manual labeling of core 257 photos -> assemble `data/own_train` & `data/own_val` -> run `ml/audit_dataset.py` -> train Baseline v1 on RTX 5060.
-  3. Build React + Tailwind UI (`feat/frontend-ui`) against live FastAPI backend before Checkpoint #1 (12:00).
+  1. Merge `feat/frontend-ui` -> `main`.
+  2. Run Exp 2 (LVIS v1.0 + Hard-Negative Mining + optional `imgsz=800` / `yolo26m` comparison) on RTX 5060.
+  3. Run full `own_val` evaluation (`ml/tune_threshold.py` updated for `Macro F1` + `Count MAE` + Error Analysis) and update `configs/backend.yaml` + `README.md`.
